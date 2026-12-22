@@ -1,0 +1,30 @@
+name: Send scheduled emails
+
+# Wakes the CRM every few minutes so emails set to "Send later" go out on time.
+# (Vercel's free plan only allows a daily cron, so this is the clock.)
+# Needs one repository secret: CRON_SECRET, the same value as on Vercel.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: send-scheduled
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ask the CRM to send what is due
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not set as a repository secret; skipping."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 5 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://admin.oakandpixel.co.za/api/cron/send-scheduled"

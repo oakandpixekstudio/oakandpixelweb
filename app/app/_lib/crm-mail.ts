@@ -65,16 +65,19 @@ export function buildPayload(input: MailInput, sender: { name: string; address: 
   };
 }
 
-/** Deliver one message. Throws DeliveryError with Resend's own wording if it refuses. */
-export async function sendMail(input: MailInput): Promise<{ sent: true }> {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) throw new EmailNotConfiguredError();
+export type Sender = { name: string; address: string; replyTo: string; bccSelf: boolean };
 
+/** Who the mail comes from, as set under Settings → Email. */
+export async function loadSender(): Promise<Sender> {
   const all = obj(await loadSettings());
   const settings = obj(all.email), org = obj(all.organisation);
   const address = str(settings.fromEmail) || str(org.email);
   if (!address) throw new DeliveryError(422, "Set a sending address under Settings → Email first.");
+  return { name: str(settings.fromName) || str(org.name) || "Oak & Pixel Studio", address, replyTo: str(settings.replyTo), bccSelf: settings.bccSelf === true };
+}
 
+/** Deliver one message. Throws DeliveryError with Resend's own wording if it refuses. */
+export async function sendMail(input: MailInput): Promise<{ sent: true }> {
   let headers: Record<string, string> | undefined;
   if (input.replyToId) {
     if (!isUuid(input.replyToId)) throw new DbError(404, "The message you are replying to was not found");
@@ -82,7 +85,14 @@ export async function sendMail(input: MailInput): Promise<{ sent: true }> {
     if (original) headers = threadHeaders(str(original.message_id_header), str(original.references_header));
   }
 
-  const payload = buildPayload(input, { name: str(settings.fromName) || str(org.name) || "Oak & Pixel Studio", address, replyTo: str(settings.replyTo), bccSelf: settings.bccSelf === true }, headers);
+  return deliverMail(input, headers);
+}
+
+/** The delivery itself. `input.requestId` is the idempotency key, so a repeat of the same request never sends twice. */
+export async function deliverMail(input: MailInput, headers?: Record<string, string>): Promise<{ sent: true }> {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) throw new EmailNotConfiguredError();
+  const payload = buildPayload(input, await loadSender(), headers);
   const response = await fetch(`${process.env.RESEND_API_BASE || "https://api.resend.com"}/emails`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `mail-send-${input.requestId}` },
     body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000),
