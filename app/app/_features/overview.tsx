@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ArrowRight, BriefcaseBusiness, FileText, FolderKanban, Mail, Users } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AnimatedValue, ClientLogo, KpiCard, Money, PageHero, Panel, StatusBadge, useRowLink } from "@/_components/shared";
@@ -14,7 +15,14 @@ function greeting() {
 }
 
 export function OverviewView() {
-  const { clients, projects, opportunities, invoices, emails } = useDemoData();
+  const { clients, projects, opportunities, invoices, emails, live } = useDemoData();
+  const [feed, setFeed] = useState<{ id: string; title: string; subject: string; time: string }[] | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    fetch("/api/crm/activity", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(list => { if (!cancelled && Array.isArray(list)) setFeed(list); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [live]);
   const rowLink = useRowLink();
   const now = new Date();
   const newThisMonth = clients.filter(c => { const d = c.since ? new Date(c.since) : null; return d && !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
@@ -56,7 +64,10 @@ export function OverviewView() {
         <div className="compact-list">{emails.slice(0,3).map(e=><Link href="/emails" key={e.id}><Mail size={17}/><span><strong>{clients.find(c=>c.id===e.clientId)?.name}</strong><small>{e.subject}</small></span><time>{e.time}</time></Link>)}</div>
       </Panel>
       <Panel title="Recent Activity">
-        <div className="timeline"><p><i/><span><strong>Project updated</strong><small>Trellis Capital · 2 hours ago</small></span></p><p><i/><span><strong>Email drafted</strong><small>Rivermere Consulting · 3 hours ago</small></span></p><p><i className="muted"/><span><strong>New client added</strong><small>Lumen Infrastructure · 5 hours ago</small></span></p></div>
+        {live ? <div className="timeline">{feed === null ? <p><i className="muted"/><span><small>Loading…</small></span></p>
+          : feed.length === 0 ? <p><i className="muted"/><span><small>Nothing has happened yet. New clients, project moves, payments and files show up here.</small></span></p>
+          : feed.map((item, index) => <p key={item.id}><i className={index < 2 ? "" : "muted"}/><span><strong>{item.title}</strong><small>{[item.subject, item.time].filter(Boolean).join(" · ")}</small></span></p>)}</div>
+        : <div className="timeline"><p><i/><span><strong>Project updated</strong><small>Trellis Capital · 2 hours ago</small></span></p><p><i/><span><strong>Email drafted</strong><small>Rivermere Consulting · 3 hours ago</small></span></p><p><i className="muted"/><span><strong>New client added</strong><small>Lumen Infrastructure · 5 hours ago</small></span></p></div>}
       </Panel>
     </div>
     <style jsx>{`
