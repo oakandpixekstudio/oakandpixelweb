@@ -14,7 +14,8 @@ import { SESSION_COOKIE, verifySession } from "./app/_lib/gate";
  */
 const PUBLIC_PATHS = ["/sign-in", "/api/login", "/api/logout", "/manifest.webmanifest", "/sw.js"];
 // /api/cron/ is open to the gate but checks its own secret (see app/api/cron/daily/route.ts).
-const PUBLIC_PREFIXES = ["/images/", "/api/cron/"];
+// /api/webhooks/ is open the same way: Resend cannot sign in, so that route checks the webhook signature instead.
+const PUBLIC_PREFIXES = ["/images/", "/api/cron/", "/api/webhooks/"];
 
 const harden = (response: NextResponse) => {
   response.headers.set("Cache-Control", "no-store");
