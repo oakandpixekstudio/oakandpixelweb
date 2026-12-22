@@ -143,10 +143,11 @@ async function notifyChange(entity: Entity, before: Row | undefined, changes: Ro
 
 /** Feeds the Activity tabs: a line when a client, project or task is created or changes stage. Best effort, like notifications. */
 async function trackActivity(entity: Entity, id: string, before: Row | undefined, changes: Row) {
-  const type = entity === "clients" ? "client" : entity === "projects" ? "project" : entity === "tasks" ? "task" : null;
+  const type = entity === "clients" ? "client" : entity === "projects" ? "project" : entity === "tasks" ? "task" : entity === "opportunities" ? "opportunity" : entity === "emails" ? "email" : null;
   if (!type) return;
-  const after = { ...before, ...changes }, field = entity === "clients" ? "status" : entity === "projects" ? "stage" : "status";
-  if (!before) { await logActivity(type, id, "created", `${type[0].toUpperCase()}${type.slice(1)} created`); return; }
+  const after = { ...before, ...changes }, field = entity === "clients" ? "status" : entity === "projects" || entity === "opportunities" ? "stage" : "status";
+  if (!before) { await logActivity(type, id, "created", type === "email" ? (after.folder === "Sent" ? "Email sent" : "Email drafted") : `${type[0].toUpperCase()}${type.slice(1)} created`); return; }
+  if (type === "email") return; // moving mail between folders is not news
   if (changes[field] !== undefined && before[field] !== after[field]) await logActivity(type, id, "status_changed", `${entity === "projects" ? "Moved" : "Status changed"} from ${String(before[field])} to ${String(after[field])}`);
 }
 

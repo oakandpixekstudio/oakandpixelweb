@@ -78,7 +78,7 @@ export async function listActivity(scope: ActivityScope, id: string): Promise<Ac
 }
 
 /** Add a line to a record's activity feed. Never blocks the change that caused it. */
-export async function logActivity(entityType: ActivityScope | "opportunity", entityId: unknown, eventType: string, summary: string) {
+export async function logActivity(entityType: ActivityScope | "opportunity" | "email", entityId: unknown, eventType: string, summary: string) {
   try {
     if (!isUuid(str(entityId))) return;
     await db.insert("activity_events", { entity_type: entityType, entity_id: entityId, event_type: eventType, summary: summary.slice(0, 300), actor_id: (await actingMember())?.id ?? null });
