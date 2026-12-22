@@ -68,7 +68,7 @@ export function KpiCard({ label, value, note, icon: Icon, active, iconLeft, tren
   return <motion.div className={`kpi ${active ? "active" : ""} ${iconLeft ? "icon-left" : ""}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
     {iconLeft && <Icon size={34}/>}
     <div className="kpi-text"><div className="kpi-label">{label}</div><div className="kpi-value"><AnimatedValue value={value}/></div>{note && <div className="kpi-note">↑ {note}</div>}</div>
-    {trend && <span className="kpi-trend">↗ {trend}</span>}
+    {trend && <span className="kpi-trend">{trend.startsWith("-") ? "↘" : "↗"} {trend}</span>}
     {!iconLeft && <Icon size={24}/>}
   </motion.div>;
 }
