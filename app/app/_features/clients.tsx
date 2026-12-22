@@ -9,6 +9,8 @@ import { Select } from "@/_components/controls";
 import { RecordForm, type FieldDef, type FormValues } from "@/_components/record-form";
 import { RowMenu } from "@/_components/row-menu";
 import { useDemoData } from "@/_providers/demo-data-provider";
+import { ActivityPanel, NotesPanel } from "@/_features/related-tabs";
+
 import { useDialogs } from "@/_components/dialogs";
 import type { Client, ClientContact, ClientStatus } from "@/_types";
 
@@ -198,6 +200,8 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
     : tab === "Projects" ? <RecordTable rows={projects.filter(p => p.clientId === client.id).map(p => [p.name, p.service, p.stage, p.due])} headers={["Project", "Service", "Status", "Due"]}/>
     : tab === "Communication" ? <RecordTable rows={emails.filter(e => e.clientId === client.id).map(e => [e.subject, e.from, e.folder, e.time])} headers={["Subject", "From", "Folder", "Date"]}/>
     : tab === "Invoices" ? <RecordTable rows={invoices.filter(i => i.clientId === client.id).map(i => [i.id, i.status, i.issueDate, i.dueDate])} headers={["Invoice", "Status", "Issued", "Due"]}/>
+    : tab === "Notes" ? <NotesPanel scope="client" id={client.id}/>
+    : tab === "Activity" ? <ActivityPanel scope="client" id={client.id}/>
     : <Panel title={tab}><div className="empty">{tab} are not available yet.</div></Panel>}
     {form?.mode === "edit" && <RecordForm title={`Edit ${client.name}`} subtitle="Update this client’s details." fields={clientFields} onClose={() => setForm(null)} initial={toInitial(client)} submitLabel="Save changes" onSubmit={values => { save(values, client); setForm(null); }}/>}
     {contactForm && <RecordForm title={contactForm.contact ? `Edit ${contactForm.contact.name}` : "Add contact"} subtitle={client.name} fields={contactFields} onClose={() => setContactForm(null)}
