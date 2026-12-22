@@ -10,7 +10,8 @@ export const maxDuration = 60;
 
 /**
  * Sends the scheduled emails that have come due. Called every few minutes by a GitHub Actions schedule
- * (.github/workflows/send-scheduled.yml). Outside the password gate on purpose; it proves itself with CRON_SECRET.
+ * (.github/workflows/send-scheduled.yml), with a once-a-day Vercel cron (app/vercel.json) as a backstop in case
+ * GitHub skips runs. Vercel sends CRON_SECRET as a Bearer token on its own cron calls. Outside the password gate on purpose; it proves itself with CRON_SECRET.
  * Add `?dry=1` to see what is due without sending.
  */
 export async function GET(request: Request) {
