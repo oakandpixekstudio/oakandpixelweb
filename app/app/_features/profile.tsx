@@ -7,7 +7,7 @@ import { ExternalLink, LogOut, Settings } from "lucide-react";
 import { PageHero, Panel } from "@/_components/shared";
 import { useDemoData } from "@/_providers/demo-data-provider";
 import { usePersisted } from "@/_lib/settings-store";
-import { DEFAULT_MEMBERS, type Member } from "@/_features/settings-people";
+import { DEFAULT_MEMBERS, type Member } from "@/_lib/people";
 
 export function ProfileView() {
   const { resolvedTheme, setTheme } = useTheme();

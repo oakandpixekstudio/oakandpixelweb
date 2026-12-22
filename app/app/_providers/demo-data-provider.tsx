@@ -1,6 +1,6 @@
 "use client";
 
-import { withProgress } from "@/_lib/progress";
+import { withProgress, withTaskProgress } from "@/_lib/progress";
 import { withClientFigures } from "@/_lib/client-figures";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -150,6 +150,7 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<DemoContextValue>(() => ({
     ...state,
+    tasks: withTaskProgress(state.tasks),
     projects: withProgress(state.projects, state.tasks),
     clients: withClientFigures(state.clients, state.opportunities, state.invoices),
     live,
