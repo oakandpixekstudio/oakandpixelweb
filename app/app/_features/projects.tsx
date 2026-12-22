@@ -13,9 +13,11 @@ import { RowMenu } from "@/_components/row-menu";
 import { useDialogs } from "@/_components/dialogs";
 import { useDemoData } from "@/_providers/demo-data-provider";
 import { projectsOf, serviceNamed, useServiceNames, useServices } from "@/_lib/services";
-import { FilesPanel, NotesPanel } from "@/_features/related-tabs";
+import { ActivityPanel, FilesPanel, NotesPanel } from "@/_features/related-tabs";
+import { usePersisted } from "@/_lib/settings-store";
+import { DEFAULT_MEMBERS, type Member } from "@/_features/settings-people";
 
-import type { Project, ProjectStage } from "@/_types";
+import type { Project, ProjectStage, Task } from "@/_types";
 
 const stages: ProjectStage[]=["Backlog","To Do","In Progress","In Review","Completed"];
 type ProjectForm={mode:"new";stage?:ProjectStage}|{mode:"edit";project:Project}|null;
@@ -28,13 +30,12 @@ function useProjectActions(){
     {name:"clientId",label:"Client",type:"select",required:true,options:clients.map(c=>({value:c.id,label:c.name}))},
     {name:"service",label:"Service",required:true,placeholder:"e.g. Website & CMS"},
     {name:"stage",label:"Stage",type:"select",options:stages},
-    {name:"progress",label:"Progress (%)",type:"number",min:0,max:100},
     {name:"manager",label:"Project manager",required:true},
     {name:"start",label:"Start date",type:"date"},
     {name:"due",label:"Due date",type:"date",required:true},
     {name:"description",label:"Description",type:"textarea"},
   ];
-  const initialOf=(p?:Project,stage?:ProjectStage):Partial<FormValues>=>p?{name:p.name,clientId:p.clientId,service:p.service,stage:p.stage,progress:p.progress,manager:p.manager,start:p.start??"",due:p.due,description:p.description}:{clientId:clients[0]?.id??"",stage:stage??"Backlog"};
+  const initialOf=(p?:Project,stage?:ProjectStage):Partial<FormValues>=>p?{name:p.name,clientId:p.clientId,service:p.service,stage:p.stage,manager:p.manager,start:p.start??"",due:p.due,description:p.description}:{clientId:clients[0]?.id??"",stage:stage??"Backlog"};
   const save=(values:FormValues,existing?:Project)=>{
     if(!existing){
       // A service is a package: create each of its projects, skipping any this client already has for it.
@@ -43,11 +44,11 @@ function useProjectActions(){
       const have=new Set(projects.filter(p=>p.clientId===String(values.clientId)&&p.service===String(values.service)).map(p=>p.name));
       const fresh=names.filter(n=>!have.has(n));
       if(fresh.length===0){toast(`${clients.find(c=>c.id===values.clientId)?.name??"This client"} already has every ${values.service} project`,"error");return false}
-      fresh.forEach(name=>upsertProject({id:crypto.randomUUID(),name,clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:Number(values.progress),due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)}));
+      fresh.forEach(name=>upsertProject({id:crypto.randomUUID(),name,clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:0,due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)}));
       toast(`${fresh.length} project${fresh.length===1?"":"s"} created from ${values.service}${fresh.length<names.length?` (${names.length-fresh.length} already existed)`:""}`);
       return true;
     }
-    const project:Project={id:existing?.id??crypto.randomUUID(),name:String(values.name).trim(),clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:Number(values.progress),due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)};
+    const project:Project={id:existing?.id??crypto.randomUUID(),name:String(values.name).trim(),clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:existing?.progress??0,due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)};
     upsertProject(project);toast(`${project.name} updated`);
     return true;
   };
@@ -65,8 +66,7 @@ function ProjectFormModal({form,actions,onClose}:{form:Exclude<ProjectForm,null>
     initial={actions.initialOf(editing,form.mode==="new"?form.stage:undefined)} submitLabel={editing?"Save changes":"Create project"}
     onSubmit={values=>{if(actions.save(values,editing))onClose()}} onDelete={editing?async()=>{if(await actions.remove(editing))onClose()}:undefined} deleteLabel="Delete project"/>;
 }
-const team=["LM","TM","SN","KM","OP","AR","HM"];
-const teamFor=(project:Project)=>{const seed=Number(project.id.replace(/\D/g,""))||1;return [team[seed%team.length],team[(seed+2)%team.length]]};
+const teamFor=(project:Project,tasks:Task[]=[])=>Array.from(new Set([project.manager,...tasks.filter(t=>t.projectId===project.id).map(t=>t.assignee)].filter(Boolean).map(x=>initialsOf(x))));
 const stageIcon={Backlog:Layers,"To Do":Square,"In Progress":Play,"In Review":Search,Completed:CheckCircle2} as const;
 const stageAccent:Record<ProjectStage,string>={Backlog:"#8e9a9c","To Do":"#5b8def","In Progress":"var(--green)","In Review":"#f5a623",Completed:"#8e9a9c"};
 
@@ -124,7 +124,7 @@ function ProjectInspector({project,menu}:{project:Project;menu:React.ReactNode})
         <div className="info-box"><label>Start Date</label><b>{project.start ?? "—"}</b></div><div className="info-box"><label>Due Date</label><b>{project.due}</b></div>
         <div className="info-box"><label>Service</label><b>{project.service}</b></div><div className="info-box"><label>Project Manager</label><b>{project.manager}</b></div></div>
       <p style={{color:"var(--muted)",lineHeight:1.7,margin:"14px 0"}}>{project.description}</p>
-      <div className="info-box team-box" style={{marginBottom:14}}><label>Project Team</label><div style={{display:"flex",gap:8}}>{[...Array.from(new Set([...teamFor(project),"TM"])),"+2"].map(x=><span className="avatar" key={x}>{x}</span>)}</div></div>
+      <div className="info-box team-box" style={{marginBottom:14}}><label>Project Team</label><div style={{display:"flex",gap:8}}>{teamFor(project,projectTasks).map(x=><span className="avatar" key={x}>{x}</span>)}</div></div>
     </>:tab==="Tasks"?(projectTasks.length?<div>{projectTasks.map(t=><Link className="related-row" href="/tasks" key={t.id}><CheckSquare size={17}/><span><b>{t.title}</b><small>{t.assignee} · due {t.due}</small></span><StatusBadge value={t.status}/></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No tasks for this project yet.</p></div>)
     :tab==="Communication"?(projectEmails.length?<div>{projectEmails.map(e=><Link className="related-row" href="/emails" key={e.id}><Mail size={17}/><span><b>{e.subject}</b><small>{e.folder} · {e.time}</small></span></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No emails linked to this project yet.</p></div>)
     :tab==="Files"?<FilesPanel scope="project" id={project.id}/>
@@ -144,7 +144,8 @@ export function ProjectBoardView(){
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}));
   const clientName=(id:string)=>clients.find(c=>c.id===id)?.name??"";
   const services=useServiceNames();
-  const visible=projects.filter(p=>(p.name+clientName(p.clientId)).toLowerCase().includes(q.toLowerCase())&&(client==="All Clients"||clientName(p.clientId)===client)&&(service==="All Services"||p.service===service)&&(member==="All Team Members"||teamFor(p).includes(member)));
+  const team=Array.from(new Set(projects.flatMap(p=>teamFor(p,tasks)))).sort();
+  const visible=projects.filter(p=>(p.name+clientName(p.clientId)).toLowerCase().includes(q.toLowerCase())&&(client==="All Clients"||clientName(p.clientId)===client)&&(service==="All Services"||p.service===service)&&(member==="All Team Members"||teamFor(p,tasks).includes(member)));
   function end(e:DragEndEvent){const id=String(e.active.id);const over=String(e.over?.id??"");const stage=stages.includes(over as ProjectStage)?over as ProjectStage:projects.find(p=>p.id===over)?.stage;if(stage)moveProject(id,stage);setActive(null)}
   const checklist=(p:Project)=>{const own=tasks.filter(t=>t.projectId===p.id);return own.length?`${own.filter(t=>t.status==="Completed").length}/${own.length}`:null};
   const menuFor=(p:Project)=><RowMenu label={`Actions for ${p.name}`} size={16} items={[{label:"Open project",icon:ExternalLink,onClick:()=>router.push(`/projects/${p.id}`)},{label:"Edit project",icon:Pencil,onClick:()=>setForm({mode:"edit",project:p})},{label:"Delete project",icon:Trash2,tone:"danger",separatorBefore:true,onClick:()=>{void actions.remove(p)}}]}/>;
@@ -190,4 +191,67 @@ function ProjectCard({project,client,checklist,overlay=false,menu}:{project:Proj
   </article>;
 }
 
-export function ProjectDetailView({projectId}:{projectId:string}){const router=useRouter();const actions=useProjectActions();const[form,setForm]=useState<ProjectForm>(null);const rowLink=useRowLink();const{projects,clients,tasks}=useDemoData();const p=projects.find(p=>p.id===projectId);if(!p)return <><PageHero eyebrow="Projects" title="Project not found" subtitle="This project may have been deleted."/><Link href="/projects" className="button">Back to projects</Link></>;const client=clients.find(c=>c.id===p.clientId);return <><PageHero eyebrow="Projects / Delivery workspace" title={p.name} subtitle={`${client?.name} · ${p.service}`}/><div className="toolbar"><Link href="/projects" className="button">Projects</Link><span style={{flex:1}}/><button className="button" onClick={()=>setForm({mode:"edit",project:p})}><Pencil size={16}/>Edit project</button><button className="button danger-ghost" onClick={async()=>{if(await actions.remove(p))router.push("/projects")}}><Trash2 size={16}/>Delete</button></div><div className="detail-grid"><Panel title="Project overview"><p style={{color:"var(--muted)",lineHeight:1.7}}>{p.description}</p><div className="info-grid"><div className="info-box"><label>Status</label><StatusBadge value={p.stage}/></div><div className="info-box"><label>Progress</label><Progress value={p.progress}/></div><div className="info-box"><label>Due date</label><b>{p.due}</b></div><div className="info-box"><label>Manager</label><b>{p.manager}</b></div></div></Panel><Panel title="Project team"><div style={{display:"flex",gap:10}}>{["LM","TM","SN","OP"].map(x=><span className="profile" key={x}>{x}</span>)}</div><button className="button" style={{marginTop:18}}><Users size={16}/>Manage team</button></Panel><section className="panel table-wrap wide"><table className="data-table"><thead><tr><th>Task</th><th>Assignee</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead><tbody>{tasks.filter(t=>t.projectId===p.id).map(t=><tr key={t.id} className="clickable" {...rowLink(`/tasks/${t.id}`)}><td><strong>{t.title}</strong></td><td>{t.assignee}</td><td>{t.priority}</td><td><StatusBadge value={t.status}/></td><td>{t.due}</td></tr>)}</tbody></table></section></div>{form&&<ProjectFormModal form={form} actions={actions} onClose={()=>setForm(null)}/>}<style jsx>{`.detail-grid{display:grid;grid-template-columns:1.4fr .6fr;gap:14px}.wide{grid-column:1/-1}@media(max-width:800px){.detail-grid{grid-template-columns:1fr}.wide{grid-column:auto}}`}</style></>}
+const initialsOf=(name:string)=>/^[A-Za-z]{1,3}$/.test(name.trim())?name.trim().toUpperCase():name.split(/\s+/).filter(Boolean).slice(0,2).map(s=>s[0]?.toUpperCase()).join("")||"?";
+const randOf=(n:number)=>n?`R${n.toLocaleString("en-ZA")}`:"—";
+
+/** The project workspace. Everything here is read from the project, its client, its tasks, emails, invoices and the people in Settings. */
+export function ProjectDetailView({projectId}:{projectId:string}){
+  const router=useRouter();const actions=useProjectActions();const rowLink=useRowLink();
+  const[form,setForm]=useState<ProjectForm>(null);const[tab,setTab]=useState("Tasks");
+  const{projects,clients,tasks,emails,invoices}=useDemoData();
+  const services=useServices();
+  const[members]=usePersisted<Member[]>("members",DEFAULT_MEMBERS);
+  const p=projects.find(p=>p.id===projectId);
+  if(!p)return <><PageHero eyebrow="Projects" title="Project not found" subtitle="This project may have been deleted."/><Link href="/projects" className="button">Back to projects</Link></>;
+  const client=clients.find(c=>c.id===p.clientId);
+  const service=serviceNamed(services,p.service);
+  const mine=tasks.filter(t=>t.projectId===p.id);
+  const done=mine.filter(t=>t.status==="Completed").length;
+  const open=mine.length-done;
+  // The team is the manager plus everyone with a task here, matched to the people in Settings where possible.
+  const people=Array.from(new Set([p.manager,...mine.map(t=>t.assignee)].filter(Boolean)));
+  const person=(key:string)=>members.find(m=>m.name===key||initialsOf(m.name)===key.toUpperCase());
+  const mail=emails.filter(e=>e.projectId===p.id);
+  const bills=invoices.filter(i=>i.projectId===p.id);
+  const siblings=projects.filter(x=>x.clientId===p.clientId&&x.service===p.service&&x.id!==p.id);
+  const tabs=["Tasks","Files","Communication","Invoices","Notes","Activity"];
+  const total=(i:typeof bills[number])=>Math.round(i.items.reduce((s,x)=>s+x.quantity*x.unitPrice,0)*(1+i.taxRate/100));
+  return <>
+    <PageHero eyebrow="Projects / Delivery workspace" title={p.name} subtitle={`${client?.name??"No client"} · ${p.service}`}/>
+    <div className="toolbar"><Link href="/projects" className="button">Projects</Link><span style={{flex:1}}/><button className="button" onClick={()=>setForm({mode:"edit",project:p})}><Pencil size={16}/>Edit project</button><button className="button danger-ghost" onClick={async()=>{if(await actions.remove(p))router.push("/projects")}}><Trash2 size={16}/>Delete</button></div>
+    <div className="detail-grid">
+      <Panel title="Project overview">
+        {p.description&&<p style={{color:"var(--muted)",lineHeight:1.7}}>{p.description}</p>}
+        <div className="info-grid">
+          <div className="info-box"><label>Status</label><StatusBadge value={p.stage}/></div>
+          <div className="info-box"><label>Progress</label><Progress value={p.progress}/></div>
+          <div className="info-box"><label>Client</label>{client?<Link href={`/clients/${client.id}`}><b>{client.name}</b></Link>:<b>—</b>}</div>
+          <div className="info-box"><label>Service</label><b>{p.service}</b></div>
+          <div className="info-box"><label>Start date</label><b>{p.start??"—"}</b></div>
+          <div className="info-box"><label>Due date</label><b>{p.due}</b></div>
+          <div className="info-box"><label>Manager</label><b>{p.manager}</b></div>
+          <div className="info-box"><label>Tasks</label><b>{mine.length?`${done} of ${mine.length} done${open?` · ${open} open`:""}`:"No tasks yet"}</b></div>
+          {service&&<><div className="info-box"><label>Once-off setup</label><b>{service.setup?randOf(service.setup):"Free"}</b></div><div className="info-box"><label>Monthly</label><b>{service.monthly?`${randOf(service.monthly)}/mo`:"—"}</b></div></>}
+        </div>
+        {siblings.length>0&&<p style={{color:"var(--muted)",marginTop:14,fontSize:13}}>Also in this {p.service} package: {siblings.map((s,i)=><span key={s.id}>{i>0&&", "}<Link href={`/projects/${s.id}`}>{s.name}</Link></span>)}</p>}
+      </Panel>
+      <Panel title="Project team">
+        {people.length?<div className="team-list">{people.map(x=>{const m=person(x);const name=m?.name??x;return <div className="team-row" key={x}><span className="profile">{initialsOf(name)}</span><span><b>{name}</b><small>{x===p.manager?"Project manager":`${mine.filter(t=>t.assignee===x).length} task${mine.filter(t=>t.assignee===x).length===1?"":"s"}`}{m?` · ${m.role}`:""}</small></span></div>})}</div>:<div className="empty" style={{minHeight:80}}><p>No one assigned yet.</p></div>}
+        <Link href="/settings" className="button" style={{marginTop:18}}><Users size={16}/>Manage people</Link>
+      </Panel>
+      <section className="panel wide">
+        <div className="tabs">{tabs.map(x=><button key={x} className={`tab ${tab===x?"active":""}`} onClick={()=>setTab(x)}>{x}{x==="Tasks"&&mine.length>0?` (${mine.length})`:""}</button>)}</div>
+        <div style={{padding:tab==="Tasks"?0:18}}>
+          {tab==="Tasks"?(mine.length?<div className="table-wrap"><table className="data-table"><thead><tr><th>Task</th><th>Assignee</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead><tbody>{mine.map(t=><tr key={t.id} className="clickable" {...rowLink(`/tasks/${t.id}`)}><td><strong>{t.title}</strong></td><td>{t.assignee}</td><td>{t.priority}</td><td><StatusBadge value={t.status}/></td><td>{t.due}</td></tr>)}</tbody></table></div>:<div className="empty" style={{minHeight:160,margin:18}}><p>No tasks for this project yet.</p><Link href="/tasks" className="button">Go to tasks</Link></div>)
+          :tab==="Files"?<FilesPanel scope="project" id={p.id}/>
+          :tab==="Communication"?(mail.length?<div>{mail.map(e=><Link className="related-row" href="/emails" key={e.id}><Mail size={17}/><span><b>{e.subject}</b><small>{e.folder} · {e.time}</small></span></Link>)}</div>:<div className="empty" style={{minHeight:160}}><p>No emails linked to this project yet.</p></div>)
+          :tab==="Invoices"?(bills.length?<div>{bills.map(i=><Link className="related-row" href="/invoices" key={i.id}><CheckSquare size={17}/><span><b>{i.id}</b><small>Due {i.dueDate} · {randOf(total(i))}</small></span><StatusBadge value={i.status}/></Link>)}</div>:<div className="empty" style={{minHeight:160}}><p>No invoices for this project yet.</p></div>)
+          :tab==="Notes"?<NotesPanel scope="project" id={p.id}/>
+          :<ActivityPanel scope="project" id={p.id}/>}
+        </div>
+      </section>
+    </div>
+    {form&&<ProjectFormModal form={form} actions={actions} onClose={()=>setForm(null)}/>}
+    <style jsx>{`.detail-grid{display:grid;grid-template-columns:1.4fr .6fr;gap:14px}.wide{grid-column:1/-1}.team-list{display:grid;gap:10px}.team-row{display:flex;align-items:center;gap:12px}.team-row small{display:block;color:var(--muted)}@media(max-width:800px){.detail-grid{grid-template-columns:1fr}.wide{grid-column:auto}}`}</style>
+  </>;
+}
