@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, X } from "lucide-react";
 import { DatePicker, Select } from "@/_components/controls";
 import type { InvoiceItem } from "@/_types";
-import { useOfferedServices } from "@/_lib/services";
+import { projectsOf, serviceNamed, useOfferedServices } from "@/_lib/services";
 
 export type FieldOption = string | { value: string; label: string };
 export type FieldDef = {
@@ -51,19 +51,38 @@ function ItemsEditor({ items, onChange }: { items: InvoiceItem[]; onChange: (ite
   </div>;
 }
 
+/** The chosen service's fees (and, when asked, the projects it creates) straight from Settings. */
+function ServiceInfo({ name, showPackage }: { name: string; showPackage?: boolean }) {
+  const offered = useOfferedServices();
+  const service = serviceNamed(offered, name);
+  if (!service) return null;
+  const money = (n: number) => n ? `R${n.toLocaleString("en-ZA")}` : "—";
+  return <div className="service-info" aria-live="polite">
+    <span><small>Once-off setup</small><b>{service.setup ? money(service.setup) : "Free"}</b></span>
+    <span><small>Monthly</small><b>{service.monthly ? `${money(service.monthly)}/mo` : "—"}</b></span>
+    {showPackage && <div className="service-info-projects"><small>Creates {projectsOf(service).length} project{projectsOf(service).length === 1 ? "" : "s"}</small><ul>{projectsOf(service).map(p => <li key={p}>{p}</li>)}</ul></div>}
+  </div>;
+}
+
 /** Generic create / edit dialog driven by a field list. */
-export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Save", onSubmit, onClose, onDelete, deleteLabel = "Delete" }: {
+export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Save", onSubmit, onClose, onDelete, deleteLabel = "Delete", showPackage }: {
   title: string; subtitle?: string; fields: FieldDef[]; initial?: Partial<FormValues>; submitLabel?: string;
-  onSubmit: (values: FormValues) => void; onClose: () => void; onDelete?: () => void; deleteLabel?: string;
+  onSubmit: (values: FormValues) => void; onClose: () => void; onDelete?: () => void; deleteLabel?: string; showPackage?: boolean;
 }) {
   // "Service" is picked from the services offered in Settings; a record keeps an older label it already has.
   const offered = useOfferedServices();
   fields = fields.map(f => {
     if (f.name !== "service" || (f.type && f.type !== "text") || offered.length === 0) return f;
     const names = offered.map(s => s.name), current = String(initial?.service ?? "");
-    return { ...f, type: "select" as const, placeholder: undefined, options: current && !names.includes(current) ? [...names, current] : names };
+    // A label that is no longer an offered service (e.g. "Website & CMS") is not offered; the user picks a real one.
+    return { ...f, type: "select" as const, placeholder: undefined, options: current && !names.includes(current) ? [{ value: "", label: "Choose a service…" }, ...names] : names };
   });
-  const [values, setValues] = useState<FormValues>(() => ({ ...Object.fromEntries(fields.map(f => [f.name, defaultFor(f)])), ...initial }) as FormValues);
+  const [values, setValues] = useState<FormValues>(() => {
+    const start = { ...Object.fromEntries(fields.map(f => [f.name, defaultFor(f)])), ...initial } as FormValues;
+    const service = fields.find(f => f.name === "service" && f.type === "select");
+    if (service && !(service.options ?? []).some(o => optionOf(o).value === start.service)) start.service = "";
+    return start;
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (name: string, value: FormValue) => { setValues(current => ({ ...current, [name]: value })); setErrors(current => { const { [name]: _removed, ...rest } = current; void _removed; return rest; }); };
 
@@ -99,7 +118,7 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
       <div className="record-body form-grid">
         {fields.map(field => {
           const value = values[field.name];
-          const wide = field.wide || field.type === "textarea" || field.type === "items";
+          const wide = field.wide || field.type === "textarea" || field.type === "items" || (showPackage && field.name === "service");
           const id = `f-${field.name}`;
           return <div key={field.name} className={`field ${wide ? "wide" : ""}`}>
             {field.type !== "checkbox" && <label htmlFor={id}>{field.label}{field.required && <span aria-hidden="true"> *</span>}</label>}
@@ -109,6 +128,7 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
               : field.type === "checkbox" ? <label className="check-row"><input type="checkbox" className="check" checked={Boolean(value)} onChange={e => set(field.name, e.target.checked)}/>{field.label}</label>
               : field.type === "items" ? <ItemsEditor items={value as InvoiceItem[]} onChange={items => set(field.name, items)}/>
               : <input id={id} className="input" type={field.type === "number" ? "number" : field.type ?? "text"} min={field.min} max={field.max} value={String(value)} placeholder={field.placeholder} onChange={e => set(field.name, field.type === "number" ? Number(e.target.value) : e.target.value)}/>}
+            {field.name === "service" && field.type === "select" && <ServiceInfo name={String(value)} showPackage={showPackage}/>}
             {field.hint && !errors[field.name] && <small className="field-hint">{field.hint}</small>}
             {errors[field.name] && <small className="field-error" role="alert">{errors[field.name]}</small>}
           </div>;

@@ -12,6 +12,7 @@ import { RecordForm, type FieldDef, type FormValues } from "@/_components/record
 import { RowMenu } from "@/_components/row-menu";
 import { useDialogs } from "@/_components/dialogs";
 import { useDemoData } from "@/_providers/demo-data-provider";
+import { projectsOf, serviceNamed, useServices } from "@/_lib/services";
 import { FilesPanel, NotesPanel } from "@/_features/related-tabs";
 
 import type { Project, ProjectStage } from "@/_types";
@@ -19,7 +20,8 @@ import type { Project, ProjectStage } from "@/_types";
 const stages: ProjectStage[]=["Backlog","To Do","In Progress","In Review","Completed"];
 type ProjectForm={mode:"new";stage?:ProjectStage}|{mode:"edit";project:Project}|null;
 function useProjectActions(){
-  const{clients,tasks,upsertProject,deleteProject}=useDemoData();
+  const{clients,projects,tasks,upsertProject,deleteProject}=useDemoData();
+  const services=useServices();
   const{confirm,toast}=useDialogs();
   const fields:FieldDef[]=[
     {name:"name",label:"Project name",required:true,wide:true},
@@ -34,8 +36,20 @@ function useProjectActions(){
   ];
   const initialOf=(p?:Project,stage?:ProjectStage):Partial<FormValues>=>p?{name:p.name,clientId:p.clientId,service:p.service,stage:p.stage,progress:p.progress,manager:p.manager,start:p.start??"",due:p.due,description:p.description}:{clientId:clients[0]?.id??"",stage:stage??"Backlog"};
   const save=(values:FormValues,existing?:Project)=>{
+    if(!existing){
+      // A service is a package: create each of its projects, skipping any this client already has for it.
+      const service=serviceNamed(services,String(values.service));
+      const names=service?projectsOf(service):[String(values.name||values.service).trim()];
+      const have=new Set(projects.filter(p=>p.clientId===String(values.clientId)&&p.service===String(values.service)).map(p=>p.name));
+      const fresh=names.filter(n=>!have.has(n));
+      if(fresh.length===0){toast(`${clients.find(c=>c.id===values.clientId)?.name??"This client"} already has every ${values.service} project`,"error");return false}
+      fresh.forEach(name=>upsertProject({id:crypto.randomUUID(),name,clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:Number(values.progress),due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)}));
+      toast(`${fresh.length} project${fresh.length===1?"":"s"} created from ${values.service}${fresh.length<names.length?` (${names.length-fresh.length} already existed)`:""}`);
+      return true;
+    }
     const project:Project={id:existing?.id??crypto.randomUUID(),name:String(values.name).trim(),clientId:String(values.clientId),service:String(values.service),stage:values.stage as ProjectStage,progress:Number(values.progress),due:String(values.due),start:String(values.start)||undefined,manager:String(values.manager),description:String(values.description)};
-    upsertProject(project);toast(existing?`${project.name} updated`:`${project.name} created`);
+    upsertProject(project);toast(`${project.name} updated`);
+    return true;
   };
   const remove=async(project:Project)=>{
     const n=tasks.filter(t=>t.projectId===project.id).length;
@@ -47,9 +61,9 @@ function useProjectActions(){
 }
 function ProjectFormModal({form,actions,onClose}:{form:Exclude<ProjectForm,null>;actions:ReturnType<typeof useProjectActions>;onClose:()=>void}){
   const editing=form.mode==="edit"?form.project:undefined;
-  return <RecordForm title={editing?`Edit ${editing.name}`:"Add project"} subtitle={editing?"Update this project.":"Create a project for a client."} fields={actions.fields} onClose={onClose}
+  return <RecordForm title={editing?`Edit ${editing.name}`:"Add project"} subtitle={editing?"Update this project.":"Create a project for a client."} fields={editing?actions.fields:actions.fields.filter(f=>f.name!=="name")} showPackage={!editing} onClose={onClose}
     initial={actions.initialOf(editing,form.mode==="new"?form.stage:undefined)} submitLabel={editing?"Save changes":"Create project"}
-    onSubmit={values=>{actions.save(values,editing);onClose()}} onDelete={editing?async()=>{if(await actions.remove(editing))onClose()}:undefined} deleteLabel="Delete project"/>;
+    onSubmit={values=>{if(actions.save(values,editing))onClose()}} onDelete={editing?async()=>{if(await actions.remove(editing))onClose()}:undefined} deleteLabel="Delete project"/>;
 }
 const team=["LM","TM","SN","KM","OP","AR","HM"];
 const teamFor=(project:Project)=>{const seed=Number(project.id.replace(/\D/g,""))||1;return [team[seed%team.length],team[(seed+2)%team.length]]};
