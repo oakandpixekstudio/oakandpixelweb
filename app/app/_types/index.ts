@@ -1,6 +1,7 @@
 export type ClientStatus = "Active" | "Proposal" | "Discovery" | "On Hold";
 export type ProjectStage = "Backlog" | "To Do" | "In Progress" | "In Review" | "Completed";
-export type OpportunityStage = "Lead" | "Qualified" | "Proposal" | "Negotiation" | "Won";
+/** A stage name from Settings → Pipeline & Stages ("Lead", "Qualified" ... unless they have been changed). */
+export type OpportunityStage = string;
 export type TaskStatus = "To Do" | "In Progress" | "In Review" | "Completed";
 
 export interface Client {

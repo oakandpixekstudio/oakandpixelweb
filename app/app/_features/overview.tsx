@@ -5,6 +5,7 @@ import { ArrowRight, BriefcaseBusiness, FileText, FolderKanban, Mail, Users } fr
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AnimatedValue, ClientLogo, KpiCard, Money, PageHero, Panel, StatusBadge, useRowLink } from "@/_components/shared";
 import { useDemoData } from "@/_providers/demo-data-provider";
+import { columnOf, isWon, openValue, usePipelineStages } from "@/_lib/pipeline";
 
 /** Greeting by the hour in Johannesburg. */
 function greeting() {
@@ -19,7 +20,8 @@ export function OverviewView() {
   const newThisMonth = clients.filter(c => { const d = c.since ? new Date(c.since) : null; return d && !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
   const inProgress = projects.filter(p => p.stage === "In Progress").length;
   const activeProjects = projects.filter(p=>p.stage!=="Completed");
-  const pipeline = opportunities.filter(o=>o.stage!=="Won").reduce((s,o)=>s+o.value,0);
+  const stages = usePipelineStages();
+  const pipeline = openValue(stages, opportunities);
   const outstanding = invoices.reduce((sum,i)=>sum + Math.max(0, invoiceTotal(i)-i.paid),0);
   const chart = [
     {name:"In Progress", value:projects.filter(p=>p.stage==="In Progress").length,color:"#06b966"},
@@ -37,7 +39,7 @@ export function OverviewView() {
     </div>
     <div className="grid overview-mid">
       <Panel title="Sales Pipeline" action={<span><Money value={opportunities.reduce((s,o)=>s+o.value,0)}/> total value</span>}>
-        <div className="pipeline-list">{["Lead","Qualified","Proposal","Negotiation","Won"].map(stage=>{const rows=opportunities.filter(o=>o.stage===stage);return <div className={stage==="Won"?"highlight-row":""} key={stage}><span><i/>{stage} ({rows.length})</span><strong><Money value={rows.reduce((s,o)=>s+o.value,0)}/></strong></div>})}</div>
+        <div className="pipeline-list">{stages.map(def=>{const stage=def.name;const rows=opportunities.filter(o=>columnOf(stages,o)===stage);return <div className={isWon(def)?"highlight-row":""} key={def.id}><span><i/>{stage} ({rows.length})</span><strong><Money value={rows.reduce((s,o)=>s+o.value,0)}/></strong></div>})}</div>
       </Panel>
       <Panel title="Project Overview" action={<span>{activeProjects.length} active projects</span>}>
         <div className="chart-legend"><div className="donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={chart} dataKey="value" innerRadius={44} outerRadius={68} stroke="none">{chart.map(c=><Cell key={c.name} fill={c.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><b><AnimatedValue value={String(projects.length)}/><small>Projects</small></b></div><div>{chart.map(c=><p key={c.name}><i style={{background:c.color}}/>{c.name}<strong>{c.value}</strong></p>)}</div></div>
