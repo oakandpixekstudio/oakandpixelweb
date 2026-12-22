@@ -7,7 +7,7 @@ import { useState } from "react";
 import { closestCorners, DndContext, DragEndEvent, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, CheckCircle2, CircleDashed, FileText, Handshake, ExternalLink, Layers, MoreHorizontal, Pencil, Plus, Scale, Target, Trash2, TrendingUp, Trophy } from "lucide-react";
-import { KpiCard, Money, PageHero, Pagination, Panel, SearchBox, StatusBadge, TableCheckbox, useRowLink, ViewToggle } from "@/_components/shared";
+import { KpiCard, Money, PageHero, Pagination, Panel, Progress, SearchBox, StatusBadge, TableCheckbox, useRowLink, ViewToggle } from "@/_components/shared";
 import { Select } from "@/_components/controls";
 import { RecordForm, type FieldDef, type FormValues } from "@/_components/record-form";
 import { RowMenu } from "@/_components/row-menu";
@@ -28,16 +28,15 @@ function useTaskActions() {
   const fields: FieldDef[] = [
     { name: "title", label: "Task title", required: true, wide: true },
     { name: "projectId", label: "Project", type: "select", required: true, options: projects.map(p => ({ value: p.id, label: p.name })) },
-    { name: "assignee", label: "Assignee (initials)", required: true, placeholder: "e.g. LM" },
+    { name: "assignee", label: "Assignee", type: "person", person: "initials", required: true },
     { name: "priority", label: "Priority", type: "select", options: ["Low", "Medium", "High"] },
     { name: "status", label: "Status", type: "select", options: taskStatuses },
     { name: "due", label: "Due date", type: "date", required: true },
-    { name: "progress", label: "Progress (%)", type: "number", min: 0, max: 100 },
     { name: "description", label: "Description", type: "textarea" },
   ];
-  const initialOf = (t?: Task): Partial<FormValues> => t ? { title: t.title, projectId: t.projectId, assignee: t.assignee, priority: t.priority, status: t.status, due: t.due, progress: t.progress, description: t.description } : { projectId: projects[0]?.id ?? "", priority: "Medium", status: "To Do" };
+  const initialOf = (t?: Task): Partial<FormValues> => t ? { title: t.title, projectId: t.projectId, assignee: t.assignee, priority: t.priority, status: t.status, due: t.due, description: t.description } : { projectId: projects[0]?.id ?? "", priority: "Medium", status: "To Do" };
   const save = (values: FormValues, existing?: Task) => {
-    const task: Task = { id: existing?.id ?? crypto.randomUUID(), title: String(values.title).trim(), projectId: String(values.projectId), assignee: String(values.assignee).toUpperCase(), priority: values.priority as Task["priority"], status: values.status as TaskStatus, due: String(values.due), progress: values.status === "Completed" ? 100 : Number(values.progress), description: String(values.description) };
+    const task: Task = { id: existing?.id ?? crypto.randomUUID(), title: String(values.title).trim(), projectId: String(values.projectId), assignee: String(values.assignee).toUpperCase(), priority: values.priority as Task["priority"], status: values.status as TaskStatus, due: String(values.due), progress: existing?.progress ?? 0, description: String(values.description) };
     upsertTask(task); toast(existing ? "Task updated" : "Task created");
   };
   const remove = async (task: Task) => {
@@ -63,7 +62,7 @@ function useOpportunityActions() {
     { name: "service", label: "Service", required: true, placeholder: "e.g. Website & CMS" },
     { name: "stage", label: "Stage", type: "select", options: stages.map(s => s.name) },
     { name: "value", label: "Value (R)", type: "number", min: 0 },
-    { name: "owner", label: "Owner (initials)", required: true, placeholder: "e.g. KM" },
+    { name: "owner", label: "Owner", type: "person", person: "initials", required: true },
   ];
   const initialOf = (o?: Opportunity, stage?: OpportunityStage): Partial<FormValues> => o ? { name: o.name, clientId: o.clientId, service: o.service, stage: o.stage, value: o.value, owner: o.owner } : { clientId: clients[0]?.id ?? "", name: clients[0]?.name ?? "", stage: stage ?? stages[0]?.name ?? "Lead" };
   const save = (values: FormValues, existing?: Opportunity) => {
@@ -233,8 +232,8 @@ function TaskInspector({task,onUpdate,menu}:{task:Task;onUpdate:(p:Partial<Task>
         <div className="info-box"><span>Assignee</span><b><span className="avatar sm" style={{marginRight:8}}>{task.assignee}</span>{task.assignee}</b></div>
         <div className="info-box"><span>Due Date</span><b>{task.due}</b></div>
       </div>
-      <div style={{margin:"18px 0"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}><span>Progress</span><b>{task.progress}%</b></div><input type="range" min="0" max="100" value={task.progress} onChange={e=>onUpdate({progress:Number(e.target.value)})} style={{width:"100%",accentColor:"var(--green)"}}/></div>
-      <button className="button outline" style={{width:"100%"}} onClick={()=>{onUpdate({status:"Completed",progress:100});toast("Task marked as complete")}}><CheckCircle2 size={16}/>Mark as Complete</button>
+      <div style={{margin:"18px 0"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}><span>Progress</span></div><Progress value={task.progress}/><small style={{color:"var(--muted)",display:"block",marginTop:8}}>Follows the status above.</small></div>
+      <button className="button outline" style={{width:"100%"}} onClick={()=>{onUpdate({status:"Completed"});toast("Task marked as complete")}}><CheckCircle2 size={16}/>Mark as Complete</button>
     </>:tab==="Subtasks"?<SubtasksPanel taskId={task.id}/>:tab==="Comments"?<CommentsPanel taskId={task.id}/>:tab==="Files"?<FilesPanel scope="task" id={task.id}/>:tab==="Activity"?<ActivityPanel scope="task" id={task.id}/>:<div className="empty">{tab} are not available yet.</div>}
     <style jsx>{`.info-box>span{display:block;color:var(--muted);font-size:10px;margin-bottom:6px}.info-box :global(.select-root){width:100%}`}</style>
   </Panel>;

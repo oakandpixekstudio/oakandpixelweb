@@ -1,6 +1,7 @@
 "use client";
 
-import { withProgress } from "@/_lib/progress";
+import { withProgress, withTaskProgress } from "@/_lib/progress";
+import { withClientFigures } from "@/_lib/client-figures";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as seed from "@/_mocks/data";
@@ -149,7 +150,9 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<DemoContextValue>(() => ({
     ...state,
+    tasks: withTaskProgress(state.tasks),
     projects: withProgress(state.projects, state.tasks),
+    clients: withClientFigures(state.clients, state.opportunities, state.invoices),
     live,
     moveProject: (id, stage) => { setState(s => ({ ...s, projects: s.projects.map(p => p.id === id ? { ...p, stage } : p) })); patch("projects", id, { stage }); },
     moveOpportunity: (id, stage) => { setState(s => ({ ...s, opportunities: s.opportunities.map(o => o.id === id ? { ...o, stage } : o) })); patch("opportunities", id, { stage }); },

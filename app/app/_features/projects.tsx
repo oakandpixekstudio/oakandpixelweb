@@ -15,7 +15,7 @@ import { useDemoData } from "@/_providers/demo-data-provider";
 import { projectsOf, serviceNamed, useServiceNames, useServices } from "@/_lib/services";
 import { ActivityPanel, FilesPanel, NotesPanel } from "@/_features/related-tabs";
 import { usePersisted } from "@/_lib/settings-store";
-import { DEFAULT_MEMBERS, type Member } from "@/_features/settings-people";
+import { DEFAULT_MEMBERS, type Member } from "@/_lib/people";
 
 import type { Project, ProjectStage, Task } from "@/_types";
 
@@ -30,7 +30,7 @@ function useProjectActions(){
     {name:"clientId",label:"Client",type:"select",required:true,options:clients.map(c=>({value:c.id,label:c.name}))},
     {name:"service",label:"Service",required:true,placeholder:"e.g. Website & CMS"},
     {name:"stage",label:"Stage",type:"select",options:stages},
-    {name:"manager",label:"Project manager",required:true},
+    {name:"manager",label:"Project manager",type:"person",person:"name",required:true},
     {name:"start",label:"Start date",type:"date"},
     {name:"due",label:"Due date",type:"date",required:true},
     {name:"description",label:"Description",type:"textarea"},
