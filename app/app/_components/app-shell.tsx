@@ -14,6 +14,12 @@ import { NotificationIcon } from "@/_components/notification-icon";
 import { useDemoData } from "@/_providers/demo-data-provider";
 import { DialogProvider } from "@/_components/dialogs";
 
+/** Today in Johannesburg, written like "Tue, 22 Dec 2026". */
+function todayLabel() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", weekday: "short", day: "numeric", month: "short", year: "numeric" }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${p.weekday}, ${p.day} ${p.month} ${p.year}`;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -75,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button className="icon-button" aria-label="Open navigation" onClick={()=>setMobileOpen(v=>!v)} style={{display:"none"}} id="mobile-nav-button"><Menu size={19}/></button>
         <label className="global-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&query)router.push(`/clients?q=${encodeURIComponent(query)}`)}} placeholder="Search clients, projects, emails…" aria-label="Global search"/></label>
         <div className="topbar-spacer"/>
-        <div className="date-display"><CalendarDays size={18}/><span>Tue, 17 Nov 2026</span></div>
+        <div className="date-display"><CalendarDays size={18}/><span>{mounted ? todayLabel() : ""}</span></div>
         <div className="topbar-menus" ref={menuRoot}>
         <InstallButton/>
         <a className="view-site desktop-only" href="https://www.oakandpixel.co.za" target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/><span>View website</span></a>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDemoData } from "@/_providers/demo-data-provider";
 import { useState } from "react";
 import { Bell, Blocks, CalendarDays, ClipboardList, CreditCard, Mail, MessageCircle, Pencil, PenLine, Plus, Receipt, SlidersHorizontal, Trash2, Workflow, X, Cloud, Database, Hash, Calculator, Globe } from "lucide-react";
 import { Select } from "@/_components/controls";
@@ -56,6 +57,7 @@ export function ProjectSettings() {
 const INVOICE_DEFAULTS = { prefix: "INV", next: 43, vat: 15, terms: "14", bank: "", holder: "Oak & Pixel Studio", account: "", branch: "", accountType: "Business cheque", reference: "Invoice number", lateFee: 0, remindBefore: true, remindAfter: true, eft: true, card: false, footer: "Payment is due within the stated terms. Thank you for your business." };
 
 export function InvoicingPayments() {
+  const { live } = useDemoData();
   const { toast } = useDialogs();
   const { draft, set, save, discard, dirty } = useDraft("invoicing", INVOICE_DEFAULTS);
   const onSave = () => {
@@ -84,7 +86,7 @@ export function InvoicingPayments() {
         <div className="field"><label htmlFor="iv-branch">Branch code</label><input id="iv-branch" className="input" inputMode="numeric" value={draft.branch} onChange={e => set({ branch: e.target.value })}/></div>
         <div className="field"><label>Account type</label><Select aria-label="Account type" value={draft.accountType} onChange={e => set({ accountType: e.target.value })}>{["Business cheque", "Business savings", "Current", "Savings"].map(s => <option key={s}>{s}</option>)}</Select></div>
         <div className="field"><label>Payment reference</label><Select aria-label="Payment reference" value={draft.reference} onChange={e => set({ reference: e.target.value })}>{["Invoice number", "Client name", "Project name"].map(s => <option key={s}>{s}</option>)}</Select></div>
-      </div><p className="sp-note">Banking details are stored in this browser only in this demonstration.</p></div>
+      </div>{!live && <p className="sp-note">Banking details are stored in this browser only in this demonstration.</p>}</div>
     <div className="sp-section"><h3>Accepted payment methods</h3>
       <Row title="Bank transfer (EFT)" hint="Shows your banking details on every invoice."><Switch checked={draft.eft} onChange={v => set({ eft: v })} label="Bank transfer"/></Row>
       <Row title="Card payments online" hint="Adds a Pay now link. Needs a payment provider to be connected."><Switch checked={draft.card} onChange={v => set({ card: v })} label="Card payments"/></Row>
@@ -152,11 +154,12 @@ const INTEGRATIONS: Integration[] = [
 ];
 
 export function IntegrationsPanel() {
+  const { live } = useDemoData();
   const { confirm, toast } = useDialogs();
   const [connected, setConnected] = usePersisted<Record<string, string>>("integrations", {});
   const categories = Array.from(new Set(INTEGRATIONS.map(i => i.category)));
   const connect = async (i: Integration) => {
-    if (!await confirm({ title: `Connect ${i.name}?`, message: "This is a demonstration: the connection is recorded in this browser only and no data is shared.", confirmLabel: "Connect" })) return;
+    if (!await confirm({ title: `Connect ${i.name}?`, message: live ? "The connection is recorded in the workspace. No data is shared with this service yet." : "This is a demonstration: the connection is recorded in this browser only and no data is shared.", confirmLabel: "Connect" })) return;
     setConnected(map => ({ ...map, [i.id]: new Date().toISOString() })); logAudit("Integrations", `Connected ${i.name}`); toast(`${i.name} connected`);
   };
   const disconnect = async (i: Integration) => {
@@ -164,7 +167,7 @@ export function IntegrationsPanel() {
     setConnected(map => { const { [i.id]: _gone, ...rest } = map; void _gone; return rest; }); logAudit("Integrations", `Disconnected ${i.name}`); toast(`${i.name} disconnected`);
   };
   return <Pane title="Integrations" subtitle="Connect the tools you already use." icon={Blocks}>
-    <p className="sp-note">{Object.keys(connected).length} of {INTEGRATIONS.length} connected. Demonstration: connections are recorded in this browser only.</p>
+    <p className="sp-note">{Object.keys(connected).length} of {INTEGRATIONS.length} connected. {live ? "Connections are recorded here only; no data is shared with these services yet." : "Demonstration: connections are recorded in this browser only."}</p>
     {categories.map(category => <div className="sp-section" key={category}><h3>{category}</h3>
       <div className="sp-cards">{INTEGRATIONS.filter(i => i.category === category).map(i => { const Icon = i.icon; const on = connected[i.id]; return <div className="sp-card" key={i.id}>
         <header><span className="sp-icon"><Icon size={19}/></span><div><b style={{ fontWeight: 500 }}>{i.name}</b>{on ? <span className="badge green">Connected</span> : <span className="badge">Not connected</span>}</div></header>
@@ -188,6 +191,7 @@ const DEFAULT_RULES: Rule[] = [
 ];
 
 export function AutomationPanel() {
+  const { live } = useDemoData();
   const { confirm, toast } = useDialogs();
   const [rules, setRules] = usePersisted<Rule[]>("automation", DEFAULT_RULES);
   const [form, setForm] = useState<{ rule?: Rule } | null>(null);
@@ -208,7 +212,7 @@ export function AutomationPanel() {
         <td><RowMenu label={`Actions for ${r.name}`} items={[{ label: "Edit", icon: Pencil, onClick: () => setForm({ rule: r }) }, { label: "Delete", icon: Trash2, tone: "danger", separatorBefore: true, onClick: () => void remove(r) }]}/></td>
       </tr>)}</tbody>
     </table>{rules.length === 0 && <div className="empty" style={{ minHeight: 120 }}>No rules yet.</div>}</div>
-    <p className="sp-note">Demonstration: rules are saved here but do not run yet, because there is no backend to act on them.</p>
+    <p className="sp-note">{live ? "Rules are saved here but do not run yet." : "Demonstration: rules are saved here but do not run yet, because there is no backend to act on them."}</p>
     {form && <RecordForm title={form.rule ? "Edit rule" : "New rule"} submitLabel={form.rule ? "Save" : "Create rule"} onClose={() => setForm(null)} onSubmit={submit}
       initial={form.rule ? { ...form.rule } : { trigger: TRIGGERS[0], action: ACTIONS[0], enabled: true, delay: 0 }}
       fields={[{ name: "name", label: "Rule name", required: true, wide: true }, { name: "trigger", label: "When this happens", type: "select", options: TRIGGERS }, { name: "action", label: "Do this", type: "select", options: ACTIONS }, { name: "delay", label: "Wait (days)", type: "number", min: 0, max: 90, hint: "0 runs it straight away." }, { name: "enabled", label: "Turn this rule on", type: "checkbox" }]}/>}

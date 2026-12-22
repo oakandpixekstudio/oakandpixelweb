@@ -109,7 +109,7 @@ function ProjectInspector({project,menu}:{project:Project;menu:React.ReactNode})
         <div className="info-box"><label>Service</label><b>{project.service}</b></div><div className="info-box"><label>Project Manager</label><b>{project.manager}</b></div></div>
       <p style={{color:"var(--muted)",lineHeight:1.7,margin:"14px 0"}}>{project.description}</p>
       <div className="info-box team-box" style={{marginBottom:14}}><label>Project Team</label><div style={{display:"flex",gap:8}}>{[...Array.from(new Set([...teamFor(project),"TM"])),"+2"].map(x=><span className="avatar" key={x}>{x}</span>)}</div></div>
-    </>:<div className="empty" style={{minHeight:200}}><p>{tab} uses shared demonstration records.<br/>No live service is connected.</p></div>}
+    </>:<div className="empty" style={{minHeight:200}}><p>{tab} are not available yet.</p></div>}
     <Link href="/emails" className="button outline" style={{width:"100%"}}><Mail size={16}/>Send Project Update</Link>
   </Panel>;
 }

@@ -19,7 +19,7 @@ const MAX_ROWS = 1000;
 type ParsedRow = { line: number; client?: Client; error?: string };
 
 export function DataImport() {
-  const { clients, projects, tasks, invoices, emails, addClient, reset } = useDemoData();
+  const { clients, projects, tasks, invoices, emails, addClient, reset, live } = useDemoData();
   const { confirm, toast } = useDialogs();
   const picker = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState("");
@@ -94,7 +94,7 @@ export function DataImport() {
           <div className="sp-tools"><button type="button" className="button primary" disabled={valid.length === 0} onClick={runImport}><Upload size={15}/>Import {valid.length} {valid.length === 1 ? "client" : "clients"}</button><button type="button" className="button" onClick={() => { setRows(null); setFileName(""); }}>Cancel</button></div>
         </div>}
       </div></div>
-    <div className="sp-section"><h3>Reset</h3><div className="sp-row"><div><b>Restore the sample data</b><small>Clears everything you changed in this browser.</small></div><button type="button" className="button danger-ghost" onClick={() => void wipe()}><RotateCcw size={15}/>Reset demo data</button></div></div>
+    {!live && <div className="sp-section"><h3>Reset</h3><div className="sp-row"><div><b>Restore the sample data</b><small>Clears everything you changed in this browser.</small></div><button type="button" className="button danger-ghost" onClick={() => void wipe()}><RotateCcw size={15}/>Reset demo data</button></div></div>}
   </Pane>;
 }
 
@@ -103,6 +103,7 @@ export function DataImport() {
 const PAGE = 20;
 
 export function AuditLog() {
+  const { live } = useDemoData();
   const [entries] = useState<AuditEntry[]>(() => readAudit());
   const [query, setQuery] = useState("");
   const [area, setArea] = useState("All areas");
@@ -123,6 +124,6 @@ export function AuditLog() {
       <tbody>{filtered.slice(0, shown).map(e => <tr key={e.id}><td style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>{formatWhen(e.time)}</td><td style={{ whiteSpace: "nowrap" }}>{e.actor}</td><td><span className="badge">{e.area}</span></td><td style={{ padding: "10px 12px" }}>{e.action}</td></tr>)}</tbody>
     </table>{filtered.length === 0 && <div className="empty" style={{ minHeight: 120 }}>No events match.</div>}</div>
     {filtered.length > shown && <button type="button" className="button" style={{ justifySelf: "start" }} onClick={() => setShown(n => n + PAGE)}>Show more</button>}
-    <p className="sp-note">Changes made in Settings are recorded here. The earlier entries are sample events for the demonstration.</p>
+    <p className="sp-note">Changes made in Settings are recorded here.{live ? "" : " The earlier entries are sample events for the demonstration."}</p>
   </Pane>;
 }

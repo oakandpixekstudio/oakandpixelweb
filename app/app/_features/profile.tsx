@@ -5,23 +5,33 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { ExternalLink, LogOut, Settings } from "lucide-react";
 import { PageHero, Panel } from "@/_components/shared";
+import { useDemoData } from "@/_providers/demo-data-provider";
+import { usePersisted } from "@/_lib/settings-store";
+import { DEFAULT_MEMBERS, type Member } from "@/_features/settings-people";
 
 export function ProfileView() {
   const { resolvedTheme, setTheme } = useTheme();
+  const { live } = useDemoData();
+  // The shared sign-in has no per-person identity, so the profile shows the first active person on the team.
+  const [members] = usePersisted<Member[]>("members", DEFAULT_MEMBERS);
+  const [org] = usePersisted<{ name?: string; phone?: string }>("organisation", {});
+  const me = members.find(m => m.status === "Active") ?? members[0];
+  const name = me?.name || "Oak & Pixel Admin", role = me?.role || "Owner", orgName = org.name || "Oak & Pixel Studio";
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join("") || "OP";
   return <>
     <PageHero eyebrow="Account" title="My profile" subtitle="Your details and personal preferences for this workspace."/>
     <div className="profile-grid">
       <div className="grid" style={{ alignContent: "start" }}>
         <section className="panel profile-card">
-          <span className="big-avatar">OP</span>
-          <div><h2>Oak &amp; Pixel Admin</h2><small>Owner · Oak &amp; Pixel Studio</small></div>
+          <span className="big-avatar">{initials}</span>
+          <div><h2>{name}</h2><small>{role} · {orgName}</small></div>
         </section>
         <Panel title="Details">
-          <div className="kv"><span>Name</span><b>Oak &amp; Pixel Admin</b></div>
-          <div className="kv"><span>Role</span><b>Owner</b></div>
-          <div className="kv"><span>Email</span><b>info@oakandpixel.co.za</b></div>
-          <div className="kv"><span>Phone</span><b>+27 (75) 089 0614</b></div>
-          <p style={{ color: "var(--muted)", fontSize: 12, margin: "14px 0 0" }}>Demonstration profile. Individual accounts arrive with real sign-in.</p>
+          <div className="kv"><span>Name</span><b>{name}</b></div>
+          <div className="kv"><span>Role</span><b>{role}</b></div>
+          <div className="kv"><span>Email</span><b>{me?.email || "info@oakandpixel.co.za"}</b></div>
+          <div className="kv"><span>Phone</span><b>{org.phone || "+27 (75) 089 0614"}</b></div>
+          <p style={{ color: "var(--muted)", fontSize: 12, margin: "14px 0 0" }}>{live ? "" : "Demonstration profile. "}Individual accounts arrive with real sign-in.</p>
         </Panel>
       </div>
       <div className="grid" style={{ alignContent: "start" }}>

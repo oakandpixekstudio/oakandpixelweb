@@ -6,9 +6,18 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AnimatedValue, ClientLogo, KpiCard, Money, PageHero, Panel, StatusBadge, useRowLink } from "@/_components/shared";
 import { useDemoData } from "@/_providers/demo-data-provider";
 
+/** Greeting by the hour in Johannesburg. */
+function greeting() {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "numeric", hour12: false }).format(new Date())) % 24;
+  return hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
+}
+
 export function OverviewView() {
   const { clients, projects, opportunities, invoices, emails } = useDemoData();
   const rowLink = useRowLink();
+  const now = new Date();
+  const newThisMonth = clients.filter(c => { const d = c.since ? new Date(c.since) : null; return d && !isNaN(d.getTime()) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+  const inProgress = projects.filter(p => p.stage === "In Progress").length;
   const activeProjects = projects.filter(p=>p.stage!=="Completed");
   const pipeline = opportunities.filter(o=>o.stage!=="Won").reduce((s,o)=>s+o.value,0);
   const outstanding = invoices.reduce((sum,i)=>sum + Math.max(0, invoiceTotal(i)-i.paid),0);
@@ -19,10 +28,10 @@ export function OverviewView() {
     {name:"Completed", value:projects.filter(p=>p.stage==="Completed").length,color:"#dfe3e2"},
   ];
   return <>
-    <PageHero eyebrow="Overview" title="Good afternoon." subtitle="Your clients, projects and communications — all in one place."/>
+    <PageHero eyebrow="Overview" title={greeting()} subtitle="Your clients, projects and communications — all in one place."/>
     <div className="grid kpi-grid">
-      <KpiCard label="Clients" value={String(clients.length)} note="2 this month" icon={Users} active/>
-      <KpiCard label="Active Projects" value={String(activeProjects.length)} note="2 in progress" icon={FolderKanban}/>
+      <KpiCard label="Clients" value={String(clients.length)} note={`${newThisMonth} this month`} icon={Users} active/>
+      <KpiCard label="Active Projects" value={String(activeProjects.length)} note={`${inProgress} in progress`} icon={FolderKanban}/>
       <KpiCard label="Pipeline Value" value={`R${pipeline.toLocaleString("en-ZA")}`} icon={BriefcaseBusiness}/>
       <KpiCard label="Invoices (Outstanding)" value={`R${outstanding.toLocaleString("en-ZA")}`} icon={FileText}/>
     </div>

@@ -49,7 +49,7 @@ function RecipientField({ label, values, onChange, suggestions, autoFocus }: {
 }
 
 export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; onClose: () => void; onSubmit: (result: ComposeResult) => void }) {
-  const { clients, templates, signature } = useDemoData();
+  const { clients, templates, signature, live } = useDemoData();
   const { confirm } = useDialogs();
   const [to, setTo] = useState<string[]>(init.to ?? []);
   const [cc, setCc] = useState<string[]>(init.cc ?? []);
@@ -132,7 +132,7 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
           <button type="button" className="icon-button" aria-label="Discard" title="Discard" onClick={requestClose}><Trash2 size={17}/></button>
         </div>
       </div>
-      <p className="compose-note">Demonstration: messages are stored in this browser only. No email is delivered.</p>
+      <p className="compose-note">{live ? "Messages are saved in the workspace. No email is delivered." : "Demonstration: messages are stored in this browser only. No email is delivered."}</p>
     </div>
   </div>, document.body);
 }
