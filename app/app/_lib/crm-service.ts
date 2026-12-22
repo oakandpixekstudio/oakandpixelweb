@@ -52,7 +52,11 @@ export async function loadState(): Promise<CrmState> {
     clients, projects,
     opportunities: oppRows.map(opportunityFromRow).filter(o => clientIds.has(o.clientId)),
     tasks: taskRows.map(taskFromRow).filter(t => projectIds.has(t.projectId)),
-    emails: emailRows.map(r => emailFromRow(r, (attachments.get(String(r.id)) ?? []).map(a => String(a.file_name)))).filter(e => !e.clientId || clientIds.has(e.clientId)).map(e => ({ ...e, projectId: orphanProject(e.projectId) })),
+    emails: emailRows.map(r => {
+      // Pictures that already show inside the message body are not listed again as attachments.
+      const files = (attachments.get(String(r.id)) ?? []).filter(a => !String(r.body_html ?? "").includes(`/api/crm/email-asset/${String(a.id)}`));
+      return emailFromRow(r, files.map(a => String(a.file_name)), files.map(a => (a.storage_path ? String(a.id) : "")));
+    }).filter(e => !e.clientId || clientIds.has(e.clientId)).map(e => ({ ...e, projectId: orphanProject(e.projectId) })),
     templates: templateRows.map(templateFromRow),
     invoices: invoiceRows.filter(r => clientIds.has(String(r.client_id))).map(r => invoiceFromRow(r, items.get(String(r.id)))).map(i => ({ ...i, projectId: orphanProject(i.projectId) })),
     notifications: noteRows.map(notificationFromRow),
@@ -104,8 +108,11 @@ async function saveEmail(input: EmailMessage): Promise<EmailMessage> {
 
 /** The composer records attachment names only (no file is uploaded), so the names are what is kept. */
 async function syncAttachments(messageId: string, names: string[]) {
-  await db.remove("email_attachments", { message_id: eq(messageId) });
-  if (names.length) await db.insert("email_attachments", names.map(file_name => ({ message_id: messageId, file_name: file_name.slice(0, 300) })));
+  // Files that were saved from a received email stay as they are; only the name-only rows follow the list.
+  const kept = new Set((await db.select("email_attachments", { message_id: eq(messageId), storage_path: "not.is.null", select: "file_name" })).map(r => String(r.file_name)));
+  await db.remove("email_attachments", { message_id: eq(messageId), storage_path: "is.null" });
+  const fresh = names.filter(name => !kept.has(name.slice(0, 300)));
+  if (fresh.length) await db.insert("email_attachments", fresh.map(file_name => ({ message_id: messageId, file_name: file_name.slice(0, 300) })));
 }
 
 /** Create or fully update one record. Returns it as the UI shapes it, so the UI can adopt the saved copy. */
