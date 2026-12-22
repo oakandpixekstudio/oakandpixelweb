@@ -4,6 +4,8 @@ import type { AuditCategory, AuditExtras, AuditInput, AuditResult } from "@/_lib
 import { runBrandReview } from "@/_lib/brand-review";
 import { runPageSpeed } from "@/_lib/pagespeed";
 import { checkPublicUrl } from "@/_lib/url-guard";
+import { isConfigured } from "@/_lib/crm-db";
+import { saveAudit } from "@/_lib/crm-audits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -168,5 +170,8 @@ export async function POST(request: Request) {
   result.findings.sort(bySeverity);
   result.overall = average(result.scores);
   result.preparedFor = preparedFor;
-  return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  // Keep the audit so it shows up in the history. A failure here never costs the person their results.
+  let id: string | undefined;
+  if (isConfigured()) { try { id = await saveAudit(result); } catch (error) { console.error("[audit] could not be saved", error); } }
+  return NextResponse.json(id ? { ...result, id } : result, { headers: { "Cache-Control": "no-store" } });
 }

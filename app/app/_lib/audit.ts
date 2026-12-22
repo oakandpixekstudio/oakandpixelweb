@@ -39,6 +39,8 @@ export type AuditFinding = { category: AuditCategory; severity: Severity; messag
 export type AuditMetric = { label: string; value: string; rating: "good" | "ok" | "bad" };
 export type BrandReview = { summary: string; strengths: string[]; ratings: { label: string; score: number }[] };
 export type AuditResult = {
+  /** Set once the audit has been saved to the history. */
+  id?: string;
   url: string;
   finalUrl: string;
   auditedAt: string;
