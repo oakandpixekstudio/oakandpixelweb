@@ -17,6 +17,7 @@ import { RowMenu } from "@/_components/row-menu";
 import { ReportTab } from "@/_features/report-tabs";
 import { SettingsPanel } from "@/_features/settings-panels";
 import { logAudit, usePersisted } from "@/_lib/settings-store";
+import { compactRand, reportStats } from "@/_lib/report-stats";
 import type { Invoice } from "@/_types";
 
 type InvoiceForm={mode:"new"}|{mode:"edit";invoice:Invoice}|null;
@@ -72,13 +73,13 @@ function InvoiceDetail({invoice}:{invoice:Invoice}){const router=useRouter();con
 function Info({label,value}:{label:string;value:string}){return <div className="summary-info"><small>{label}</small><b>{value}</b><style jsx>{`.summary-info{padding:0 12px;border-right:1px solid var(--line)}small{display:block;color:var(--muted);margin-bottom:7px}b{font-size:12px}`}</style></div>}
 
 export function ReportsView(){
-  const{projects,tasks,invoices}=useDemoData();
+  const{clients,projects,tasks,invoices}=useDemoData();
   const[tab,setTab]=useState("Overview");
-  const revenueData=[{m:"Jun",v:610},{m:"Jul",v:820},{m:"Aug",v:940},{m:"Sep",v:1080},{m:"Oct",v:1280},{m:"Nov",v:1420}];
-  const serviceData=[{name:"Digital Experience",value:38,color:"#06bd68"},{name:"Digital Presence",value:24,color:"#79e69f"},{name:"Multimedia & Comms",value:18,color:"#8aa0a1"},{name:"Advisory & Consulting",value:12,color:"#b9c5c5"},{name:"Other",value:8,color:"#e2e5e4"}];
+  const stats=reportStats({clients,projects,invoices});
+  const revenueData=stats.months;
+  const serviceData=stats.services;
   const statusRows=[{name:"In Progress",color:"#06bd68"},{name:"To Do",color:"#79e69f"},{name:"In Review",color:"#8aa0a1"},{name:"Completed",color:"#e2e5e4"}].map(s=>({...s,value:projects.filter(p=>s.name==="To Do"?(p.stage==="To Do"||p.stage==="Backlog"):p.stage===s.name).length}));
   const taskRows=[{name:"Completed",color:"#06bd68"},{name:"In Progress",color:"#79e69f"},{name:"In Review",color:"#8aa0a1"},{name:"To Do",color:"#e2e5e4"}].map(s=>({...s,value:tasks.filter(t=>t.status===s.name).length}));
-  const issued=invoices.reduce((s,i)=>s+total(i),0);
   const money=(v:number)=>v>=1000?`R${(v/1000).toFixed(1)}m`:`R${v}k`;
   const projectTotal=Math.max(1,projects.length);const taskTotal=Math.max(1,tasks.length);
   return <>
@@ -86,20 +87,20 @@ export function ReportsView(){
     <div className="report-tabs" role="tablist" aria-label="Report sections">{["Overview","Clients","Projects","Financials","Team","Utilisation","Custom"].map(x=><button key={x} type="button" role="tab" aria-selected={tab===x} className={tab===x?"active":""} onClick={()=>setTab(x)}>{x}</button>)}<span/><DateRangePicker defaultStart={new Date(2026, 10, 1)} defaultEnd={new Date(2026, 10, 30)}/><button className="button"><Download size={16}/>Export demo</button></div>
     {tab!=="Overview"?<ReportTab tab={tab}/>:<>
     <div className="grid kpi-grid">
-      <KpiCard iconLeft trend="+12%" label="Revenue (MTD)" value="R1,240,000" icon={Layers} active/>
-      <KpiCard iconLeft trend="+18%" label="Invoices Issued" value={`R${issued.toLocaleString("en-ZA")}`} icon={FileText}/>
-      <KpiCard iconLeft trend="+6%" label="Projects In Progress" value={String(projects.filter(p=>p.stage==="In Progress").length)} icon={CheckCircle2}/>
-      <KpiCard iconLeft trend="+4 pp" label="Client Retention" value="92%" icon={Users}/>
+      <KpiCard iconLeft trend={stats.revenueTrend} label="Revenue (MTD)" value={`R${Math.round(stats.revenueMtd).toLocaleString("en-ZA")}`} icon={Layers} active/>
+      <KpiCard iconLeft label="Invoices Issued" value={`R${Math.round(stats.invoiced).toLocaleString("en-ZA")}`} icon={FileText}/>
+      <KpiCard iconLeft label="Projects In Progress" value={String(projects.filter(p=>p.stage==="In Progress").length)} icon={CheckCircle2}/>
+      <KpiCard iconLeft label="Active Clients" value={stats.activeClientPct===null?"–":`${stats.activeClientPct}%`} icon={Users}/>
     </div>
     <div className="reports-grid">
       <Panel title="Revenue Trend" action={<Select className="select" aria-label="Interval" defaultValue="Monthly" style={{minHeight:32,minWidth:100}}><option>Monthly</option></Select>}>
         <div className="chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={revenueData}><CartesianGrid stroke="var(--line)" vertical={false}/><XAxis dataKey="m" stroke="var(--muted)" tickLine={false}/><YAxis stroke="var(--muted)" tickLine={false} axisLine={false} tickFormatter={money}/><Tooltip formatter={v=>money(Number(v))}/><Bar dataKey="v">{revenueData.map((d,i)=><Cell key={d.m} fill={i===revenueData.length-1?"var(--green)":"#1d6b49"}/>)}</Bar></BarChart></ResponsiveContainer></div>
       </Panel>
       <Panel title="Revenue by Service">
-        <div className="service-chart"><div className="donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={serviceData} dataKey="value" innerRadius={50} outerRadius={78} stroke="none">{serviceData.map(s=><Cell key={s.name} fill={s.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><b>R1.24m<small>Total</small></b></div><div>{serviceData.map(s=><p key={s.name}><i style={{background:s.color}}/>{s.name}<b>{s.value}%</b></p>)}</div></div>
+        <div className="service-chart"><div className="donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={serviceData} dataKey="value" innerRadius={50} outerRadius={78} stroke="none">{serviceData.map(s=><Cell key={s.name} fill={s.color}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><b>{compactRand(stats.serviceTotal)}<small>Total</small></b></div><div>{serviceData.map(s=><p key={s.name}><i style={{background:s.color}}/>{s.name}<b>{s.value}%</b></p>)}</div></div>
       </Panel>
       <Panel title="Report Insights" className="insights-panel">
-        <div className="insights"><p><TrendingUp/><span><b>Revenue up 12%</b><small>R1.24m vs R1.11m (previous period).</small></span></p><p><Users/><span><b>Project delivery on track</b><small>83% of active projects are on schedule.</small></span></p><p><CheckCircle2/><span><b>Client retention at 92%</b><small>Up 4 percentage points from last period.</small></span></p></div>
+        <div className="insights">{stats.insights.map((x,i)=><p key={x.title}>{[<TrendingUp key="i"/>,<Users key="i"/>,<CheckCircle2 key="i"/>][i]}<span><b>{x.title}</b><small>{x.detail}</small></span></p>)}</div>
         <h3 className="section-title" style={{margin:"20px 0 6px"}}>Quick Reports</h3>
         <div className="quick-reports">{["Client Performance","Project Status","Financial Summary","Team Utilisation","Service Performance"].map(r=><button key={r} type="button">{r}<ChevronRight size={16}/></button>)}</div>
       </Panel>
