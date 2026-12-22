@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { AlertTriangle, Check, Code2, Download, ExternalLink, Eye, FileText, Gauge, Info, Link2, Loader2, MousePointerClick, Palette, Play, Search, ShieldCheck, Accessibility } from "lucide-react";
+import { AlertTriangle, Check, Code2, Download, ExternalLink, Eye, FileText, Gauge, Info, Link2, Loader2, MousePointerClick, Palette, Play, Search, ShieldCheck, Accessibility, Trash2 } from "lucide-react";
 import { PageHero, Panel } from "@/_components/shared";
 import { AuditReport } from "@/_features/audit-report";
+import { useDialogs } from "@/_components/dialogs";
+import { useDemoData } from "@/_providers/demo-data-provider";
 import { CATEGORIES, FOCUS, verdict } from "@/_lib/audit";
 import type { AuditCategory, AuditResult, Severity } from "@/_lib/audit";
 
@@ -13,6 +15,17 @@ const TONE: Record<Severity, string> = { High: "danger", Medium: "warning", Low:
 const SHOWN = 8;
 
 const tone = (score: number) => (score >= 90 ? "good" : score >= 60 ? "ok" : "bad");
+
+type Past = { id: string; url: string; finalUrl: string; preparedFor: string; auditedAt: string; overall: number; source: "lighthouse" | "quick" };
+const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+const whenOf = (iso: string) => new Date(iso).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Change in score since the previous audit of the same site (the list is newest first). */
+export function changeSince(list: Past[], index: number): number | null {
+  const host = hostOf(list[index].finalUrl);
+  const earlier = list.slice(index + 1).find(p => hostOf(p.finalUrl) === host);
+  return earlier ? list[index].overall - earlier.overall : null;
+}
 
 function Ring({ score }: { score: number }) {
   const radius = 66;
@@ -31,6 +44,33 @@ export function WebsiteAuditView() {
   const [result, setResult] = useState<AuditResult | null>(null);
   const [all, setAll] = useState(false);
   const [preview, setPreview] = useState(false);
+  const { live } = useDemoData();
+  const { confirm, toast } = useDialogs();
+  const [past, setPast] = useState<Past[] | null>(null);
+
+  const loadPast = useCallback(async () => {
+    try { const r = await fetch("/api/crm/audits", { cache: "no-store" }); if (r.ok) setPast(await r.json() as Past[]); } catch { /* the history is optional */ }
+  }, []);
+  useEffect(() => {
+    if (!live) return;
+    let cancelled = false;
+    fetch("/api/crm/audits", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then((list: Past[] | null) => { if (!cancelled && list) setPast(list); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [live]);
+
+  const open = async (id: string) => {
+    try {
+      const r = await fetch(`/api/crm/audits/${id}`, { cache: "no-store" });
+      if (!r.ok) { toast("That audit could not be opened.", "error"); return; }
+      setResult(await r.json() as AuditResult); setAll(false); setError("");
+    } catch { toast("That audit could not be opened.", "error"); }
+  };
+  const forget = async (item: Past) => {
+    if (!await confirm({ title: `Delete the audit of ${hostOf(item.finalUrl)}?`, message: "It is removed from the history for good. This cannot be undone.", confirmLabel: "Delete", tone: "danger" })) return;
+    const r = await fetch(`/api/crm/audits/${item.id}`, { method: "DELETE" });
+    if (!r.ok) { toast("That audit could not be deleted.", "error"); return; }
+    setPast(list => (list ?? []).filter(p => p.id !== item.id)); toast("Audit deleted");
+  };
 
   const run = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -40,7 +80,7 @@ export function WebsiteAuditView() {
       const response = await fetch("/api/audit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, client }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setError(typeof data.error === "string" ? data.error : "The audit could not be completed."); }
-      else { setResult(data as AuditResult); setAll(false); }
+      else { setResult(data as AuditResult); setAll(false); if (live) void loadPast(); }
     } catch { setError("Could not reach the server. Try again."); }
     setBusy(false);
   };
@@ -70,6 +110,16 @@ export function WebsiteAuditView() {
           </div>
           <p className="audit-note">Some design judgements (how the site looks) need an AI key, and exact speed scores need a Google PageSpeed key. Without them the audit uses strict built-in checks and says so.</p>
         </Panel>
+        {live && <Panel title="Past Audits">
+          {!past ? <div className="audit-empty" style={{ minHeight: 90 }}><small>Loading…</small></div>
+            : past.length === 0 ? <div className="audit-empty" style={{ minHeight: 90 }}><small>Audits you run are saved here, so you can reopen them and see how a site improves.</small></div>
+            : <ul className="audit-history">{past.map((item, index) => { const change = changeSince(past, index); return <li key={item.id} className={result?.id === item.id ? "current" : ""}>
+              <button type="button" className="audit-history-open" onClick={() => void open(item.id)}><b>{hostOf(item.finalUrl)}</b><small>{item.preparedFor ? `${item.preparedFor} · ` : ""}{whenOf(item.auditedAt)}</small></button>
+              {change !== null && change !== 0 && <em className={`audit-delta ${change > 0 ? "up" : "down"}`} title="Change since the previous audit of this site">{change > 0 ? "+" : ""}{change}</em>}
+              <span className={`audit-pill ${tone(item.overall)}`}>{item.overall}</span>
+              <button type="button" className="icon-button" aria-label={`Delete the audit of ${hostOf(item.finalUrl)}`} onClick={() => void forget(item)}><Trash2 size={15}/></button>
+            </li>; })}</ul>}
+        </Panel>}
       </div>
 
       <div className="audit-right">
@@ -154,6 +204,10 @@ export function WebsiteAuditView() {
       .audit-findings svg.danger{color:#d9534f}.audit-findings svg.warning{color:#e0a02a}.audit-findings svg.info{color:#3b8fdc}
       .audit-sev{font-style:normal;font-size:12px;font-weight:600;padding:3px 12px;border-radius:999px;flex:none}
       .audit-sev.danger{background:rgba(217,83,79,.16);color:#e5736f}.audit-sev.warning{background:rgba(224,160,42,.16);color:#e0a02a}.audit-sev.info{background:rgba(59,143,220,.16);color:#5aa7ee}
+      .audit-history{list-style:none;margin:0;padding:0}
+      .audit-history li{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line)}.audit-history li:last-child{border-bottom:0}.audit-history li.current{background:var(--green-soft)}
+      .audit-history-open{flex:1;min-width:0;display:grid;gap:2px;text-align:left;background:none;border:0;padding:2px 0;cursor:pointer}.audit-history-open b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.audit-history-open small{color:var(--muted);font-size:12px}
+      .audit-history .audit-pill{padding:2px 10px;font-size:12px}.audit-delta{font-style:normal;font-size:12px}.audit-delta.up{color:var(--green)}.audit-delta.down{color:#e5736f}
       .spin{animation:audit-spin 1s linear infinite}@keyframes audit-spin{to{transform:rotate(360deg)}}
       @media(max-width:1100px){.audit-page{grid-template-columns:1fr}}
       @media(max-width:700px){.audit-form-row{flex-direction:column}.audit-ratings>div{grid-template-columns:110px 1fr 30px}}
