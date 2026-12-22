@@ -12,7 +12,7 @@ import { RecordForm, type FieldDef, type FormValues } from "@/_components/record
 import { RowMenu } from "@/_components/row-menu";
 import { useDialogs } from "@/_components/dialogs";
 import { useDemoData } from "@/_providers/demo-data-provider";
-import { NotesPanel } from "@/_features/related-tabs";
+import { FilesPanel, NotesPanel } from "@/_features/related-tabs";
 
 import type { Project, ProjectStage } from "@/_types";
 
@@ -113,6 +113,7 @@ function ProjectInspector({project,menu}:{project:Project;menu:React.ReactNode})
       <div className="info-box team-box" style={{marginBottom:14}}><label>Project Team</label><div style={{display:"flex",gap:8}}>{[...Array.from(new Set([...teamFor(project),"TM"])),"+2"].map(x=><span className="avatar" key={x}>{x}</span>)}</div></div>
     </>:tab==="Tasks"?(projectTasks.length?<div>{projectTasks.map(t=><Link className="related-row" href="/tasks" key={t.id}><CheckSquare size={17}/><span><b>{t.title}</b><small>{t.assignee} · due {t.due}</small></span><StatusBadge value={t.status}/></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No tasks for this project yet.</p></div>)
     :tab==="Communication"?(projectEmails.length?<div>{projectEmails.map(e=><Link className="related-row" href="/emails" key={e.id}><Mail size={17}/><span><b>{e.subject}</b><small>{e.folder} · {e.time}</small></span></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No emails linked to this project yet.</p></div>)
+    :tab==="Files"?<FilesPanel scope="project" id={project.id}/>
     :tab==="Notes"?<NotesPanel scope="project" id={project.id}/>
     :<div className="empty" style={{minHeight:200}}><p>{tab} are not available yet.</p></div>}
     <Link href="/emails" className="button outline" style={{width:"100%"}}><Mail size={16}/>Send Project Update</Link>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, Download, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { Panel } from "@/_components/shared";
 import { RowMenu } from "@/_components/row-menu";
 import { RecordForm, type FieldDef, type FormValues } from "@/_components/record-form";
@@ -19,6 +19,7 @@ type Note = { id: string; body: string; author: string; at: string; edited: bool
 type Subtask = { id: string; label: string; done: boolean };
 type Comment = { id: string; body: string; author: string; at: string };
 type Payment = { id: string; amount: number; method: string; reference: string; at: string; voided: boolean };
+type CrmFile = { id: string; name: string; type: string; size: number; at: string; by: string };
 type ActivityItem = { id: string; title: string; detail: string; at: string };
 
 /** "22 Dec 2026, 15:05" in Johannesburg time. */
@@ -169,4 +170,63 @@ export function PaymentsPanel({ number, balance, status }: { number: string; bal
     {form && <RecordForm title={`Record payment for ${number}`} subtitle={`Balance due ${money(balance)}`} fields={paymentFields} initial={{ amount: Math.round(balance * 100) / 100 }} submitLabel="Record payment" onClose={() => setForm(false)} onSubmit={v => void record(v)}/>}
     
   </Panel>;
+}
+
+export const formatSize = (bytes: number) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const MAX_FILE = 25 * 1024 * 1024;
+
+/** Files for a client, project or task. Bytes go straight to Supabase Storage; this page only brokers the upload. */
+export function FilesPanel({ scope, id, boxed = false }: { scope: "client" | "project" | "task"; id: string; boxed?: boolean }) {
+  const { confirm, toast } = useDialogs();
+  const base = `/api/crm/files/${scope}/${id}`;
+  const { live, items, setItems, failed, change } = useList<CrmFile>(base);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  if (!live) return boxed ? <Panel title="Files"><Unavailable what="Files"/></Panel> : <Unavailable what="Files"/>;
+
+  const upload = async (files: FileList | null) => {
+    if (!files?.length || busy) return;
+    setBusy(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (file.size === 0) { toast(`${file.name} is empty`, "error"); continue; }
+        if (file.size > MAX_FILE) { toast(`${file.name} is over 25 MB`, "error"); continue; }
+        const start = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: file.name, type: file.type, size: file.size }) });
+        const begun = await start.json().catch(() => null);
+        if (!start.ok) { toast(begun?.error ?? `Could not upload ${file.name}`, "error"); continue; }
+        const form = new FormData(); form.append("cacheControl", "3600"); form.append("", file);
+        const put = await fetch(begun.uploadUrl, { method: "PUT", body: form });
+        if (!put.ok) { toast(`Could not upload ${file.name}`, "error"); continue; }
+        const done = await fetch(`${base}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileId: begun.fileId, name: file.name, type: file.type }) });
+        const list = await done.json().catch(() => null);
+        if (!done.ok) { toast(list?.error ?? `Could not upload ${file.name}`, "error"); continue; }
+        setItems(list as CrmFile[]); toast(`${file.name} uploaded`);
+      }
+    } catch { toast("The upload was interrupted. Try again.", "error"); }
+    finally { setBusy(false); if (input.current) input.current.value = ""; }
+  };
+  const download = async (f: CrmFile) => {
+    const r = await fetch(`/api/crm/file/${f.id}`, { cache: "no-store" });
+    const b = await r.json().catch(() => null);
+    if (!r.ok) { toast(b?.error ?? "That file could not be opened.", "error"); return; }
+    const a = document.createElement("a"); a.href = b.url; a.rel = "noopener"; document.body.append(a); a.click(); a.remove();
+  };
+  const remove = async (f: CrmFile) => {
+    if (await confirm({ title: `Delete ${f.name}?`, message: "The file is removed for good. This cannot be undone.", confirmLabel: "Delete", tone: "danger" }) && await change("DELETE", `/api/crm/file/${f.id}`)) setItems(list => (list ?? []).filter(x => x.id !== f.id));
+  };
+
+  const body = <>
+    <div className="rt-compose">
+      <input ref={input} type="file" multiple hidden onChange={e => void upload(e.target.files)}/>
+      <button type="button" className="button primary" disabled={busy} onClick={() => input.current?.click()}><Upload size={16}/>{busy ? "Uploading…" : "Upload file"}</button>
+    </div>
+    {!items ? <Loading failed={failed}/> : items.length === 0 ? <Empty>No files yet. Files can be up to 25 MB.</Empty> : items.map(f => <div className="rt-row" key={f.id} style={{ alignItems: "center" }}>
+      <FileText size={18} color="var(--muted)"/>
+      <span className="rt-main"><b>{f.name}</b><small>{formatSize(f.size)} · {f.by}</small></span>
+      <time className="rt-time">{formatWhen(f.at)}</time>
+      <button type="button" className="icon-button" aria-label={`Download ${f.name}`} onClick={() => void download(f)}><Download size={15}/></button>
+      <button type="button" className="icon-button" aria-label={`Delete ${f.name}`} onClick={() => void remove(f)}><Trash2 size={15}/></button>
+    </div>)}
+  </>;
+  return boxed ? <Panel title="Files">{body}</Panel> : <div>{body}</div>;
 }
