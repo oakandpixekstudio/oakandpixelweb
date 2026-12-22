@@ -139,7 +139,7 @@ async function saveNotifications(v: z.infer<typeof notifications>) {
 // ---- automation / services / stages -----------------------------------------------------------
 
 const loadAutomation = async () => (await db.select("automation_rules", { order: "created_at.asc" })).map(r => ({ id: str(r.id), name: str(r.name), trigger: str(r.trigger_event), action: str(r.action), delay: num(r.delay_days), enabled: r.enabled === true }));
-const loadServices = async () => (await db.select("services", { order: "sort_order.asc,created_at.asc" })).map(r => ({ id: str(r.id), name: str(r.name), description: str(r.description), setup: num(r.setup_fee), monthly: num(r.monthly_fee), active: r.active === true }));
+const loadServices = async () => (await db.select("services", { order: "sort_order.asc,created_at.asc" })).map(r => ({ id: str(r.id), name: str(r.name), description: str(r.description), setup: num(r.setup_fee), monthly: num(r.monthly_fee), active: r.active === true, projects: Array.isArray(r.projects) ? r.projects.map(x => str(x)).filter(Boolean) : [] }));
 const loadStages = async () => (await db.select("pipeline_stages", { order: "sort_order.asc" })).map(r => ({ id: str(r.name), name: str(r.name), probability: num(r.probability), color: str(r.color, "#8e9a9c"), kind: str(r.kind, "open") }));
 
 /** Stages are keyed by name: the UI keeps a stage's original name as its id, so a rename is an update, not a new stage. */
@@ -253,7 +253,7 @@ export async function saveSetting(key: SettingKey, body: unknown): Promise<{ val
     case "notifications": await saveNotifications((b as { value: z.infer<typeof notifications> }).value); break;
     case "organisation": await saveOrganisation((b as { value: z.infer<typeof organisation> }).value); break;
     case "automation": ids = await applyList("automation_rules", b, i => ({ name: str(i.name), trigger_event: str(i.trigger), action: str(i.action), delay_days: num(i.delay), enabled: i.enabled === true })); break;
-    case "services": ids = await applyList("services", b, i => ({ name: str(i.name), description: str(i.description), setup_fee: num(i.setup), monthly_fee: num(i.monthly), active: i.active === true })); await reorder("services", (b as ListBody).order, ids); break;
+    case "services": ids = await applyList("services", b, i => ({ name: str(i.name), description: str(i.description), setup_fee: num(i.setup), monthly_fee: num(i.monthly), active: i.active === true, projects: (Array.isArray(i.projects) ? i.projects : []).map(x => str(x).trim()).filter(Boolean) })); await reorder("services", (b as ListBody).order, ids); break;
     case "stages": ids = await saveStages(b); break;
     case "members": ids = await saveMembers(b); break;
     case "roles": ids = await saveRoles(b); break;

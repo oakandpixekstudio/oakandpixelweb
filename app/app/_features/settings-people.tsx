@@ -163,6 +163,7 @@ const serviceFields = [
   { name: "description", label: "Description", type: "textarea" as const },
   { name: "setup", label: "Once-off setup fee (R)", type: "number" as const, min: 0 },
   { name: "monthly", label: "Monthly fee (R)", type: "number" as const, min: 0 },
+  { name: "projects", label: "Projects included (one per line)", type: "textarea" as const, wide: true, hint: "Adding a project for a client with this service creates each of these as its own project." },
   { name: "active", label: "Offer this service (shows when creating clients, projects, opportunities and invoices)", type: "checkbox" as const },
 ];
 
@@ -171,7 +172,7 @@ export function ServicesOfferings() {
   const [services, setServices] = usePersisted<Service[]>("services", DEFAULT_SERVICES);
   const [form, setForm] = useState<{ service?: Service } | null>(null);
   const submit = (v: FormValues) => {
-    const next = { name: String(v.name).trim(), description: String(v.description).trim(), setup: Number(v.setup), monthly: Number(v.monthly), active: Boolean(v.active) };
+    const next = { name: String(v.name).trim(), description: String(v.description).trim(), setup: Number(v.setup), monthly: Number(v.monthly), active: Boolean(v.active), projects: String(v.projects ?? "").split("\n").map(x => x.trim()).filter(Boolean) };
     if (form?.service) { setServices(list => list.map(s => s.id === form.service!.id ? { ...s, ...next } : s)); logAudit("Services & Offerings", `Updated service ${next.name}`); toast("Service saved"); }
     else { setServices(list => [...list, { id: `s${Date.now()}`, ...next }]); logAudit("Services & Offerings", `Added service ${next.name}`); toast("Service added"); }
     setForm(null);
@@ -190,7 +191,7 @@ export function ServicesOfferings() {
       </tr>)}</tbody>
     </table>{services.length === 0 && <div className="empty" style={{ minHeight: 120 }}>No services yet.</div>}</div>
     {form && <RecordForm title={form.service ? "Edit service" : "Add service"} submitLabel={form.service ? "Save" : "Add service"} onClose={() => setForm(null)} onSubmit={submit}
-      initial={form.service ? { ...form.service } : { active: true }} fields={serviceFields}/>}
+      initial={form.service ? { ...form.service, projects: form.service.projects.join("\n") } : { active: true, projects: "" }} fields={serviceFields}/>}
   </Pane>;
 }
 
