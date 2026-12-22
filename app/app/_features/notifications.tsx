@@ -8,7 +8,7 @@ import { PageHero } from "@/_components/shared";
 import { useDemoData } from "@/_providers/demo-data-provider";
 
 export function NotificationsView() {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useDemoData();
+  const { notifications, markNotificationRead, markAllNotificationsRead, live } = useDemoData();
   const [tab, setTab] = useState<"All" | "Unread">("All");
   const unread = notifications.filter(n => !n.read).length;
   const rows = notifications.filter(n => tab === "All" || !n.read);
@@ -26,6 +26,6 @@ export function NotificationsView() {
         <NotificationIcon type={n.type}/><span><b>{n.title}</b><small>{n.body}</small></span><time>{n.time}</time>{!n.read && <i className="unread-dot"/>}
       </Link>)}
     </section>
-    <p style={{ color: "var(--muted)", fontSize: 12, marginTop: 14 }}>Demonstration notifications. Live alerts arrive when email, billing and task services are connected.</p>
+    {!live && <p style={{ color: "var(--muted)", fontSize: 12, marginTop: 14 }}>Demonstration notifications. Live alerts arrive when email, billing and task services are connected.</p>}
   </>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDemoData } from "@/_providers/demo-data-provider";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Layers, Lock, Pencil, Plus, ShieldCheck, Tag, Trash2, UserCheck, UserMinus, Users, Send } from "lucide-react";
 import { Select } from "@/_components/controls";
@@ -30,7 +31,7 @@ export const DEFAULT_ROLES: Role[] = [
 ];
 
 export type Member = { id: string; name: string; email: string; role: string; status: "Active" | "Invited" | "Disabled"; last: string };
-const DEFAULT_MEMBERS: Member[] = [
+export const DEFAULT_MEMBERS: Member[] = [
   { id: "m1", name: "Oak & Pixel Admin", email: "info@oakandpixel.co.za", role: "Owner", status: "Active", last: "Today" },
   { id: "m2", name: "Lerato Maseko", email: "lerato@oakandpixel.co.za", role: "Manager", status: "Active", last: "Today" },
   { id: "m3", name: "Thandi Moyo", email: "thandi@oakandpixel.co.za", role: "Member", status: "Active", last: "Yesterday" },
@@ -41,6 +42,7 @@ const DEFAULT_MEMBERS: Member[] = [
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join("") || "?";
 
 export function PeopleAccess() {
+  const { live } = useDemoData();
   const { confirm, toast } = useDialogs();
   const [members, setMembers] = usePersisted<Member[]>("members", DEFAULT_MEMBERS);
   const [roles] = usePersisted<Role[]>("roles", DEFAULT_ROLES);
@@ -63,7 +65,7 @@ export function PeopleAccess() {
     } else {
       if (taken(email)) { toast("That email address is already on the team", "error"); return; }
       setMembers(list => [...list, { id: `m${Date.now()}`, name, email, role, status: "Invited", last: "Never" }]); logAudit("People & Access", `Invited ${name} as ${role}`);
-      toast("Invitation recorded. No email is sent in this demonstration.");
+      toast(live ? "Invitation recorded. No email is sent yet." : "Invitation recorded. No email is sent in this demonstration.");
     }
     setForm(null);
   };
@@ -80,13 +82,13 @@ export function PeopleAccess() {
         <td style={{ color: "var(--muted)" }}>{m.last}</td>
         <td>{m.role !== "Owner" && <RowMenu label={`Actions for ${m.name}`} items={[
           { label: "Edit details", icon: Pencil, onClick: () => setForm({ mode: "edit", member: m }) },
-          ...(m.status === "Invited" ? [{ label: "Resend invitation", icon: Send, onClick: () => { logAudit("People & Access", `Resent invitation to ${m.name}`); toast("Invitation recorded again. No email is sent in this demonstration."); } }] : []),
+          ...(m.status === "Invited" ? [{ label: "Resend invitation", icon: Send, onClick: () => { logAudit("People & Access", `Resent invitation to ${m.name}`); toast(live ? "Invitation recorded again. No email is sent yet." : "Invitation recorded again. No email is sent in this demonstration."); } }] : []),
           { label: m.status === "Disabled" ? "Re-enable access" : "Disable access", icon: m.status === "Disabled" ? UserCheck : UserMinus, onClick: () => toggle(m) },
           { label: "Remove from team", icon: Trash2, tone: "danger" as const, separatorBefore: true, onClick: () => void remove(m) },
         ]}/>}</td>
       </tr>)}</tbody>
     </table></div>
-    <p className="sp-note">Demonstration: the team list is stored in this browser. Real sign-in accounts are not created yet.</p>
+    <p className="sp-note">{live ? "Real sign-in accounts are not created yet." : "Demonstration: the team list is stored in this browser. Real sign-in accounts are not created yet."}</p>
     {form && <RecordForm title={form.mode === "invite" ? "Invite person" : "Edit person"} subtitle={form.mode === "invite" ? "They are added as Invited until they accept." : form.member.name}
       submitLabel={form.mode === "invite" ? "Send invitation" : "Save"} onClose={() => setForm(null)} onSubmit={submit}
       initial={form.mode === "edit" ? { name: form.member.name, email: form.member.email, role: form.member.role === "Owner" ? assignable[0] ?? "Member" : form.member.role } : { role: assignable.includes("Member") ? "Member" : assignable[0] ?? "Member" }}
@@ -97,6 +99,7 @@ export function PeopleAccess() {
 /* ------------------------------------------------------------ permissions */
 
 export function RolesPermissions() {
+  const { live } = useDemoData();
   const { confirm, toast } = useDialogs();
   const [roles, setRoles] = usePersisted<Role[]>("roles", DEFAULT_ROLES);
   const [members] = usePersisted<Member[]>("members", DEFAULT_MEMBERS);
@@ -144,7 +147,7 @@ export function RolesPermissions() {
         <div className="sp-savebar">{locked ? <span><Lock size={13} style={{ verticalAlign: -2 }}/> The Owner role always has full access and cannot be changed.</span> : <><span>Changes apply as you tick them.</span><span style={{ flex: 1 }}/><button type="button" className="button primary" onClick={save}>Save permissions</button></>}</div>
       </div>
     </div>
-    <p className="sp-note">Demonstration: permissions are recorded here but not yet enforced, because the workspace has a single shared sign-in.</p>
+    <p className="sp-note">{live ? "Permissions" : "Demonstration: permissions"} are recorded here but not yet enforced, because the workspace has a single shared sign-in.</p>
     {form === "new" && <RecordForm title="New role" subtitle="Start from an existing role, then adjust." submitLabel="Create role" onClose={() => setForm(null)} onSubmit={create} initial={{ from: roles[roles.length - 1]?.id ?? "viewer" }}
       fields={[{ name: "name", label: "Role name", required: true }, { name: "description", label: "Description", type: "textarea" }, { name: "from", label: "Start from", type: "select", options: roles.map(r => ({ value: r.id, label: r.name })) }]}/>}
     {form === "edit" && <RecordForm title="Edit role" submitLabel="Save" onClose={() => setForm(null)} onSubmit={rename} initial={{ name: role.name, description: role.description }} fields={[{ name: "name", label: "Role name", required: true }, { name: "description", label: "Description", type: "textarea" }]}/>}
@@ -236,7 +239,7 @@ export function PipelineStages() {
       <button type="button" className="icon-button" aria-label={`Edit ${s.name}`} onClick={() => setForm({ stage: s })}><Pencil size={15}/></button>
       <button type="button" className="icon-button" aria-label={`Delete ${s.name}`} onClick={() => void remove(s)}><Trash2 size={15}/></button>
     </div>)}</div>
-    <p className="sp-note">The win probability is used to weight the pipeline value. Demonstration: the pipeline board still shows the standard five stages.</p>
+    <p className="sp-note">The win probability is used to weight the pipeline value. The pipeline board still shows the standard five stages.</p>
     {form && <RecordForm title={form.stage ? "Edit stage" : "Add stage"} submitLabel={form.stage ? "Save" : "Add stage"} onClose={() => setForm(null)} onSubmit={submit}
       initial={form.stage ? { name: form.stage.name, probability: form.stage.probability, colour: colourName(form.stage.color) } : { probability: 50, colour: "Blue" }}
       fields={[{ name: "name", label: "Stage name", required: true, wide: true }, { name: "probability", label: "Chance to close (%)", type: "number", min: 0, max: 100 }, { name: "colour", label: "Colour", type: "select", options: Object.keys(COLOURS) }]}/>}

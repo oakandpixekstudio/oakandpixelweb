@@ -226,7 +226,7 @@ function TaskInspector({task,onUpdate,menu}:{task:Task;onUpdate:(p:Partial<Task>
       </div>
       <div style={{margin:"18px 0"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}><span>Progress</span><b>{task.progress}%</b></div><input type="range" min="0" max="100" value={task.progress} onChange={e=>onUpdate({progress:Number(e.target.value)})} style={{width:"100%",accentColor:"var(--green)"}}/></div>
       <button className="button outline" style={{width:"100%"}} onClick={()=>{onUpdate({status:"Completed",progress:100});toast("Task marked as complete")}}><CheckCircle2 size={16}/>Mark as Complete</button>
-    </>:<div className="empty">{tab} are available as frontend demonstration states.</div>}
+    </>:<div className="empty">{tab} are not available yet.</div>}
     <style jsx>{`.info-box>span{display:block;color:var(--muted);font-size:10px;margin-bottom:6px}.info-box :global(.select-root){width:100%}`}</style>
   </Panel>;
 }

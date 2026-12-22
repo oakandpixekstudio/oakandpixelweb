@@ -5,7 +5,7 @@ import { DemoDataProvider } from "@/_providers/demo-data-provider";
 
 export const metadata: Metadata = {
   title: { default: "Oak & Pixel Workspace", template: "%s · Oak & Pixel" },
-  description: "Frontend demonstration workspace for Oak & Pixel Studio.",
+  description: "Client workspace for Oak & Pixel Studio.",
   // Same favicon set as www.oakandpixel.co.za (files in public/images/favicons).
   icons: {
     icon: [

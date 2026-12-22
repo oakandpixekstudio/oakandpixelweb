@@ -37,6 +37,8 @@ type DemoContextValue = DemoState & {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   reset: () => void;
+  /** True when the data comes from the backend. Screens use it to drop notes that only fit the sample-data demo. */
+  live: boolean;
 };
 
 /**
@@ -139,6 +141,7 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<DemoContextValue>(() => ({
     ...state,
+    live,
     moveProject: (id, stage) => { setState(s => ({ ...s, projects: s.projects.map(p => p.id === id ? { ...p, stage } : p) })); patch("projects", id, { stage }); },
     moveOpportunity: (id, stage) => { setState(s => ({ ...s, opportunities: s.opportunities.map(o => o.id === id ? { ...o, stage } : o) })); patch("opportunities", id, { stage }); },
     updateTask: (id, changes) => { const { id: _ignored, ...fields } = changes; void _ignored; setState(s => ({ ...s, tasks: s.tasks.map(t => t.id === id ? { ...t, ...changes } : t) })); patch("tasks", id, fields); },
