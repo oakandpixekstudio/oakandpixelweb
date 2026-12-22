@@ -36,10 +36,13 @@ const latest: Record<string, unknown> = {};      // what the screen holds right 
 const pending: Record<string, boolean> = {};     // a save for this key is queued but has not started
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 const errorListeners = new Set<() => void>();
+const savedListeners = new Set<(key: string) => void>();
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Called by the data provider once the first load has finished. Pass null to use browser storage. */
 export function registerSettingsBackend(next: Backend | null) { backend = next; for (const k of Object.keys(latest)) delete latest[k]; }
+/** Subscribe to "a setting was saved on the server". */
+export function onSettingSaved(fn: (key: string) => void) { savedListeners.add(fn); return () => { savedListeners.delete(fn); }; }
 /** Subscribe to "a save failed and was undone". Returns the unsubscribe function. */
 export function onSettingsSaveError(fn: () => void) { errorListeners.add(fn); return () => { errorListeners.delete(fn); }; }
 
@@ -88,6 +91,7 @@ function schedule(key: string, value: unknown) {
       if (backend) backend.values[key] = canonical;
       if (pending[key]) { latest[key] = remap(key, latest[key], ids ?? {}); emit(key, latest[key]); } // newer edits are waiting: keep them, with real ids
       else { latest[key] = canonical; emit(key, canonical); }
+      savedListeners.forEach(fn => fn(key));
     } catch (error) {
       console.error(`[settings] "${key}" could not be saved; restoring the saved copy.`, error);
       latest[key] = stored; emit(key, stored); errorListeners.forEach(fn => fn());

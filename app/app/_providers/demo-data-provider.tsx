@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as seed from "@/_mocks/data";
-import { onSettingsSaveError, registerSettingsBackend } from "@/_lib/settings-store";
+import { onSettingSaved, onSettingsSaveError, registerSettingsBackend } from "@/_lib/settings-store";
 import type { AuditEntry } from "@/_lib/settings-store";
 import type { AppNotification, AppSignature, Client, EmailMessage, Invoice, Opportunity, OpportunityStage, Project, ProjectStage, Task, Template } from "@/_types";
 
@@ -14,6 +14,8 @@ type DemoState = {
 type DemoContextValue = DemoState & {
   moveProject: (id: string, stage: ProjectStage) => void;
   moveOpportunity: (id: string, stage: OpportunityStage) => void;
+  /** A pipeline stage was renamed in Settings: keep the deals in it. (With a backend, the database does this and the deals are reloaded.) */
+  renameOpportunityStage: (from: string, to: string) => void;
   updateTask: (id: string, patch: Partial<Task>) => void;
   addClient: (client: Client) => void;
   addTask: (task: Task) => void;
@@ -111,6 +113,11 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
   }, [pathname, mode, fetchState, startDemo]);
 
   useEffect(() => onSettingsSaveError(() => setSaveError(true)), []);
+  // Renaming or removing a pipeline stage changes deals in the database; pick the changes up.
+  useEffect(() => onSettingSaved(key => {
+    if (key !== "stages") return;
+    void fetchState().then(result => { if (result.status === "ok") setState(s => ({ ...s, opportunities: result.data.opportunities })); });
+  }), [fetchState]);
   useEffect(() => { if (!saveError) return; const timer = setTimeout(() => setSaveError(false), 6000); return () => clearTimeout(timer); }, [saveError]);
   useEffect(() => { if (mode === "demo" && hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }, [state, mode, hydrated]);
 
@@ -171,6 +178,7 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
     deleteTemplate: id => { setState(s => ({ ...s, templates: s.templates.filter(t => t.id !== id) })); remove("templates", id); },
     updateEmail: (id, changes) => { const { id: _ignored, ...fields } = changes; void _ignored; setState(s => ({ ...s, emails: s.emails.map(e => e.id === id ? { ...e, ...changes } : e) })); patch("emails", id, fields); },
     deleteEmail: id => { setState(s => ({ ...s, emails: s.emails.filter(e => e.id !== id) })); remove("emails", id); },
+    renameOpportunityStage: (from, to) => { if (!live) setState(s => ({ ...s, opportunities: s.opportunities.map(o => o.stage === from ? { ...o, stage: to } : o) })); },
     setSignature: signature => { setState(s => ({ ...s, signature })); save("PUT", "/api/crm/signature", signature); },
     markNotificationRead: id => { setState(s => ({ ...s, notifications: s.notifications.map(n => n.id === id ? { ...n, read: true } : n) })); save("PATCH", `/api/crm/notifications/${encodeURIComponent(id)}`); },
     markAllNotificationsRead: () => { setState(s => ({ ...s, notifications: s.notifications.map(n => ({ ...n, read: true })) })); save("PATCH", "/api/crm/notifications/all"); },

@@ -136,7 +136,8 @@ async function notifyChange(entity: Entity, before: Row | undefined, changes: Ro
     const after = { ...before, ...changes };
     const clientId = typeof after.client_id === "string" ? after.client_id : "";
     const clientName = clientId && isUuid(clientId) ? String((await db.select("clients", { id: eq(clientId), select: "name", limit: "1" }))[0]?.name ?? "") : "";
-    await emit(draftsFor(entity, before, after, clientName), typeof after.id === "string" ? after.id : undefined);
+    const wonStages = entity === "opportunities" ? (await db.select("pipeline_stages", { kind: eq("won"), select: "name" })).map(r => String(r.name)) : undefined;
+    await emit(draftsFor(entity, before, after, clientName, wonStages), typeof after.id === "string" ? after.id : undefined);
   } catch (error) { console.error("[crm] notification skipped", error); }
 }
 

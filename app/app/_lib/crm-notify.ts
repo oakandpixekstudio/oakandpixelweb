@@ -17,7 +17,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String
 export const rand = (n: number) => `R${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 
 /** Which notifications does saving `after` (over `before`, which is undefined for a new record) earn? */
-export function draftsFor(entity: string, before: Row | undefined, after: Row, clientName: string): Draft[] {
+export function draftsFor(entity: string, before: Row | undefined, after: Row, clientName: string, wonStages: string[] = ["Won"]): Draft[] {
   const isNew = before === undefined;
   switch (entity) {
     case "clients":
@@ -26,7 +26,7 @@ export function draftsFor(entity: string, before: Row | undefined, after: Row, c
       return !isNew && str(before.stage) !== str(after.stage)
         ? [{ type: "project", event: "project", title: `Project moved to ${str(after.stage)}`, body: [str(after.name || before.name), clientName].filter(Boolean).join(" · "), href: "/projects/board" }] : [];
     case "opportunities":
-      return !isNew && str(before.stage) !== "Won" && str(after.stage) === "Won"
+      return !isNew && !wonStages.includes(str(before.stage)) && wonStages.includes(str(after.stage))
         ? [{ type: "pipeline", event: "proposal", title: "Opportunity won", body: [clientName || str(after.name), rand(Number(after.value) || 0)].join(" · "), href: "/pipeline" }] : [];
     case "invoices": {
       const number = str(after.invoice_number), was = str(before?.status), now = str(after.status), href = `/invoices/${number}`;

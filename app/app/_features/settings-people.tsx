@@ -10,6 +10,7 @@ import type { FormValues } from "@/_components/record-form";
 import { RowMenu } from "@/_components/row-menu";
 import { Pane, Switch, money } from "@/_features/settings-ui";
 import { logAudit, usePersisted } from "@/_lib/settings-store";
+import { COLOURS, DEFAULT_STAGES, type Stage } from "@/_lib/pipeline";
 
 /* ------------------------------------------------------------------ roles */
 
@@ -201,18 +202,9 @@ export function ServicesOfferings() {
 
 /* --------------------------------------------------------------- pipeline */
 
-type Stage = { id: string; name: string; probability: number; color: string };
-const COLOURS: Record<string, string> = { Green: "#08bf68", Teal: "#14b8a6", Blue: "#3b8fdc", Amber: "#e0a02a", Orange: "#f97316", Red: "#d9534f", Purple: "#8b5cf6", Grey: "#8e9a9c" };
-const DEFAULT_STAGES: Stage[] = [
-  { id: "g1", name: "Lead", probability: 10, color: COLOURS.Grey },
-  { id: "g2", name: "Qualified", probability: 30, color: COLOURS.Blue },
-  { id: "g3", name: "Proposal", probability: 50, color: COLOURS.Amber },
-  { id: "g4", name: "Negotiation", probability: 75, color: COLOURS.Orange },
-  { id: "g5", name: "Won", probability: 100, color: COLOURS.Green },
-];
-
 export function PipelineStages() {
   const { confirm, toast } = useDialogs();
+  const { opportunities, renameOpportunityStage } = useDemoData();
   const [stages, setStages] = usePersisted<Stage[]>("stages", DEFAULT_STAGES);
   const [form, setForm] = useState<{ stage?: Stage } | null>(null);
   const colourName = (hex: string) => Object.keys(COLOURS).find(k => COLOURS[k] === hex) ?? "Grey";
@@ -221,12 +213,16 @@ export function PipelineStages() {
     const name = String(v.name).trim();
     if (stages.some(s => s.name.toLowerCase() === name.toLowerCase() && s.id !== form?.stage?.id)) { toast("A stage with that name already exists", "error"); return; }
     const next = { name, probability: Number(v.probability), color: COLOURS[String(v.colour)] ?? COLOURS.Grey };
+    if (form?.stage && form.stage.name !== name) renameOpportunityStage(form.stage.name, name);
     if (form?.stage) { setStages(list => list.map(s => s.id === form.stage!.id ? { ...s, ...next } : s)); logAudit("Pipeline & Stages", `Updated stage ${name}`); toast("Stage saved"); }
     else { setStages(list => [...list, { id: `g${Date.now()}`, ...next }]); logAudit("Pipeline & Stages", `Added stage ${name}`); toast("Stage added"); }
     setForm(null);
   };
   const remove = async (s: Stage) => {
     if (stages.length <= 2) { toast("A pipeline needs at least two stages", "error"); return; }
+    const inUse = opportunities.filter(o => o.stage === s.name).length;
+    if (inUse) { toast(`Move the ${inUse} ${inUse === 1 ? "opportunity" : "opportunities"} out of ${s.name} first`, "error"); return; }
+    if (s.kind === "won") { toast("The winning stage cannot be deleted", "error"); return; }
     if (!await confirm({ title: `Delete the ${s.name} stage?`, message: "Opportunities in this stage will need to be moved.", confirmLabel: "Delete stage", tone: "danger" })) return;
     setStages(list => list.filter(x => x.id !== s.id)); logAudit("Pipeline & Stages", `Deleted stage ${s.name}`); toast("Stage deleted");
   };
@@ -239,7 +235,7 @@ export function PipelineStages() {
       <button type="button" className="icon-button" aria-label={`Edit ${s.name}`} onClick={() => setForm({ stage: s })}><Pencil size={15}/></button>
       <button type="button" className="icon-button" aria-label={`Delete ${s.name}`} onClick={() => void remove(s)}><Trash2 size={15}/></button>
     </div>)}</div>
-    <p className="sp-note">The win probability is used to weight the pipeline value. The pipeline board still shows the standard five stages.</p>
+    <p className="sp-note">The win probability is used to weight the pipeline value.</p>
     {form && <RecordForm title={form.stage ? "Edit stage" : "Add stage"} submitLabel={form.stage ? "Save" : "Add stage"} onClose={() => setForm(null)} onSubmit={submit}
       initial={form.stage ? { name: form.stage.name, probability: form.stage.probability, colour: colourName(form.stage.color) } : { probability: 50, colour: "Blue" }}
       fields={[{ name: "name", label: "Stage name", required: true, wide: true }, { name: "probability", label: "Chance to close (%)", type: "number", min: 0, max: 100 }, { name: "colour", label: "Colour", type: "select", options: Object.keys(COLOURS) }]}/>}

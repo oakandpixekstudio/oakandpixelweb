@@ -16,7 +16,7 @@ const project = z.object({
   id: short, name: short.min(1), clientId: short, service: short, stage: z.enum(["Backlog", "To Do", "In Progress", "In Review", "Completed"]),
   progress: percent, due: short, start: short.optional(), manager: short, description: text,
 });
-const opportunity = z.object({ id: short, clientId: short, name: short.min(1), service: short, stage: z.enum(["Lead", "Qualified", "Proposal", "Negotiation", "Won"]), value: money, owner: short });
+const opportunity = z.object({ id: short, clientId: short, name: short.min(1), service: short, stage: short.min(1), value: money, owner: short });
 const task = z.object({
   id: short, title: short.min(1), projectId: short, assignee: short, priority: z.enum(["Low", "Medium", "High"]),
   status: z.enum(["To Do", "In Progress", "In Review", "Completed"]), due: short, progress: percent, description: text,

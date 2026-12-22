@@ -11,6 +11,7 @@ import { Select } from "@/_components/controls";
 import { RecordForm, type FieldDef, type FormValues } from "@/_components/record-form";
 import { RowMenu } from "@/_components/row-menu";
 import { useDemoData } from "@/_providers/demo-data-provider";
+import { columnOf, isWon, openValue, usePipelineStages, weightedValue, type Stage } from "@/_lib/pipeline";
 import { ActivityPanel, CommentsPanel, FilesPanel, SubtasksPanel } from "@/_features/related-tabs";
 
 import { useDialogs } from "@/_components/dialogs";
@@ -53,16 +54,17 @@ function TaskFormModal({ form, actions, onClose }: { form: Exclude<TaskForm, nul
 
 function useOpportunityActions() {
   const { clients, upsertOpportunity, deleteOpportunity } = useDemoData();
+  const stages = usePipelineStages();
   const { confirm, toast } = useDialogs();
   const fields: FieldDef[] = [
     { name: "name", label: "Opportunity name", required: true, wide: true },
     { name: "clientId", label: "Client", type: "select", required: true, options: clients.map(c => ({ value: c.id, label: c.name })) },
     { name: "service", label: "Service", required: true, placeholder: "e.g. Website & CMS" },
-    { name: "stage", label: "Stage", type: "select", options: opportunityStages },
+    { name: "stage", label: "Stage", type: "select", options: stages.map(s => s.name) },
     { name: "value", label: "Value (R)", type: "number", min: 0 },
     { name: "owner", label: "Owner (initials)", required: true, placeholder: "e.g. KM" },
   ];
-  const initialOf = (o?: Opportunity, stage?: OpportunityStage): Partial<FormValues> => o ? { name: o.name, clientId: o.clientId, service: o.service, stage: o.stage, value: o.value, owner: o.owner } : { clientId: clients[0]?.id ?? "", name: clients[0]?.name ?? "", stage: stage ?? "Lead" };
+  const initialOf = (o?: Opportunity, stage?: OpportunityStage): Partial<FormValues> => o ? { name: o.name, clientId: o.clientId, service: o.service, stage: o.stage, value: o.value, owner: o.owner } : { clientId: clients[0]?.id ?? "", name: clients[0]?.name ?? "", stage: stage ?? stages[0]?.name ?? "Lead" };
   const save = (values: FormValues, existing?: Opportunity) => {
     const opportunity: Opportunity = { id: existing?.id ?? crypto.randomUUID(), name: String(values.name).trim(), clientId: String(values.clientId), service: String(values.service), stage: values.stage as OpportunityStage, value: Number(values.value), owner: String(values.owner).toUpperCase() };
     upsertOpportunity(opportunity); toast(existing ? "Opportunity updated" : "Opportunity added");
@@ -80,8 +82,8 @@ function OpportunityFormModal({ form, actions, onClose }: { form: Exclude<OppFor
     onSubmit={values => { actions.save(values, editing); onClose(); }} onDelete={editing ? async () => { if (await actions.remove(editing)) onClose(); } : undefined} deleteLabel="Delete opportunity"/>;
 }
 
-const opportunityStages:OpportunityStage[]=["Lead","Qualified","Proposal","Negotiation","Won"];
-const stageIcons={Lead:Plus,Qualified:CheckCircle2,Proposal:FileText,Negotiation:Scale,Won:Trophy} as const;
+const namedIcons:Record<string,typeof Plus>={Lead:Plus,Qualified:CheckCircle2,Proposal:FileText,Negotiation:Scale};
+function StageIcon({stage,size,color}:{stage:Stage;size:number;color?:string}){const Icon=isWon(stage)?Trophy:namedIcons[stage.name]??Layers;return <Icon size={size} color={color}/>}
 const funnelShades=["#0aa85c","#2fbf78","#5fd49a","#8ee2b8","#8e9a9c"];
 
 export function PipelineView(){
@@ -90,58 +92,62 @@ export function PipelineView(){
   const[form,setForm]=useState<OppForm>(null);
   const rowLink=useRowLink();
   const{opportunities,moveOpportunity}=useDemoData();
+  const stages=usePipelineStages();
   const[q,setQ]=useState("");const[service,setService]=useState("All Services");const[owner,setOwner]=useState("All Owners");const[view,setView]=useState<"grid"|"list">("grid");
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}));
-  const pipeline=opportunities.filter(o=>o.stage!=="Won").reduce((s,o)=>s+o.value,0);
-  const weighted=opportunities.reduce((s,o)=>s+o.value*({Lead:.15,Qualified:.35,Proposal:.6,Negotiation:.8,Won:1}[o.stage]),0);
+  const pipeline=openValue(stages,opportunities);
+  const weighted=weightedValue(stages,opportunities);
+  const openCount=opportunities.filter(o=>!isWon(stages.find(s=>s.name===o.stage))).length;
+  const wonCount=opportunities.filter(o=>isWon(stages.find(s=>s.name===o.stage))).length;
   const services=Array.from(new Set(opportunities.map(o=>o.service)));const owners=Array.from(new Set(opportunities.map(o=>o.owner)));
   const visible=opportunities.filter(o=>(o.name+o.service).toLowerCase().includes(q.toLowerCase())&&(service==="All Services"||o.service===service)&&(owner==="All Owners"||o.owner===owner));
   const menuFor=(o:Opportunity)=><RowMenu label={`Actions for ${o.name}`} size={16} items={[{label:"Open client",icon:ExternalLink,onClick:()=>router.push(`/clients/${o.clientId}`)},{label:"Edit opportunity",icon:Pencil,onClick:()=>setForm({mode:"edit",opportunity:o})},{label:"Delete opportunity",icon:Trash2,tone:"danger",separatorBefore:true,onClick:()=>{void actions.remove(o)}}]}/>;
-  function end(e:DragEndEvent){const id=String(e.active.id);const over=String(e.over?.id??"");const stage=opportunityStages.includes(over as OpportunityStage)?over as OpportunityStage:opportunities.find(o=>o.id===over)?.stage;if(stage)moveOpportunity(id,stage)}
+  function end(e:DragEndEvent){const id=String(e.active.id);const over=String(e.over?.id??"");const stage=stages.some(s=>s.name===over)?over:opportunities.find(o=>o.id===over)?.stage;if(stage)moveOpportunity(id,stage)}
   return <>
     <PageHero eyebrow="Pipeline" title="Pipeline" subtitle="Track opportunities from lead to win and keep your revenue on target."/>
     <div className="grid kpi-grid">
       <KpiCard iconLeft label="Total Pipeline Value" value={`R${pipeline.toLocaleString("en-ZA")}`} icon={Layers} active/>
       <KpiCard iconLeft label="Weighted Value" value={`R${Math.round(weighted).toLocaleString("en-ZA")}`} icon={Target}/>
-      <KpiCard iconLeft label="Open Opportunities" value={String(opportunities.filter(o=>o.stage!=="Won").length)} icon={Handshake}/>
-      <KpiCard iconLeft label="Win Rate (YTD)" value={`${Math.round(opportunities.filter(o=>o.stage==="Won").length/Math.max(1,opportunities.length)*100)}%`} icon={Trophy}/>
+      <KpiCard iconLeft label="Open Opportunities" value={String(openCount)} icon={Handshake}/>
+      <KpiCard iconLeft label="Win Rate (YTD)" value={`${Math.round(wonCount/Math.max(1,opportunities.length)*100)}%`} icon={Trophy}/>
     </div>
     <div className="toolbar"><SearchBox value={q} onChange={setQ} placeholder="Search opportunities…"/>
       <Select className="select" aria-label="Service" value={service} onChange={e=>setService(e.target.value)}><option>All Services</option>{services.map(s=><option key={s}>{s}</option>)}</Select>
       <Select className="select" aria-label="Owner" value={owner} onChange={e=>setOwner(e.target.value)}><option>All Owners</option>{owners.map(o=><option key={o}>{o}</option>)}</Select>
       <span style={{flex:1}}/><ViewToggle value={view} onChange={setView}/><button className="button primary" onClick={()=>setForm({mode:"new"})}><Plus size={17}/>Add Opportunity</button></div>
-    {view==="grid"?<DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={end}><div className="pipeline-board">{opportunityStages.map(stage=><OpportunityColumn key={stage} stage={stage} rows={visible.filter(o=>o.stage===stage)} onAdd={()=>setForm({mode:"new",stage})} menu={menuFor}/>)}<PipelineInsights rows={opportunities}/></div></DndContext>
+    {view==="grid"?<DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={end}><div className="pipeline-board" style={{gridTemplateColumns:`repeat(${stages.length},minmax(200px,1fr)) minmax(260px,1.15fr)`}}>{stages.map(stage=><OpportunityColumn key={stage.id} stage={stage} rows={visible.filter(o=>columnOf(stages,o)===stage.name)} onAdd={()=>setForm({mode:"new",stage:stage.name})} menu={menuFor}/>)}<PipelineInsights rows={opportunities} stages={stages}/></div></DndContext>
     :<section className="panel table-wrap"><table className="data-table"><thead><tr><th>Opportunity</th><th>Service</th><th>Stage</th><th>Owner</th><th>Value</th><th/></tr></thead><tbody>{visible.map(o=><tr key={o.id} className="clickable" {...rowLink(`/clients/${o.clientId}`)}><td><strong>{o.name}</strong></td><td>{o.service}</td><td><StatusBadge value={o.stage}/></td><td><span className="avatar sm">{o.owner}</span></td><td><Money value={o.value}/></td><td>{menuFor(o)}</td></tr>)}</tbody></table></section>}
     {form&&<OpportunityFormModal form={form} actions={actions} onClose={()=>setForm(null)}/>}
     <style jsx>{`.pipeline-board{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr)) minmax(260px,1.15fr);gap:10px;overflow-x:auto;padding-bottom:14px}`}</style>
   </>;
 }
 
-function OpportunityColumn({stage,rows,onAdd,menu}:{stage:OpportunityStage;rows:Opportunity[];onAdd:()=>void;menu:(o:Opportunity)=>React.ReactNode}){
-  const{setNodeRef,isOver}=useDroppable({id:stage});const Icon=stageIcons[stage];
+function OpportunityColumn({stage:def,rows,onAdd,menu}:{stage:Stage;rows:Opportunity[];onAdd:()=>void;menu:(o:Opportunity)=>React.ReactNode}){
+  const stage=def.name;const won=isWon(def);
+  const{setNodeRef,isOver}=useDroppable({id:stage});
   return <section className="opp-column" ref={setNodeRef} style={{background:isOver?"var(--green-soft)":"var(--panel)"}}>
-    <header><span className="col-title"><Icon size={17} color={stage==="Won"?"var(--green)":undefined}/>{stage}</span><span className="col-meta"><b>{rows.length}</b><MoreHorizontal size={15}/></span></header>
+    <header><span className="col-title"><StageIcon stage={def} size={17} color={won?"var(--green)":undefined}/>{stage}</span><span className="col-meta"><b>{rows.length}</b><MoreHorizontal size={15}/></span></header>
     <small><Money value={rows.reduce((s,o)=>s+o.value,0)}/></small>
-    <div>{rows.map(o=><OpportunityCard key={o.id} opportunity={o} menu={menu(o)}/>)}</div>
+    <div>{rows.map(o=><OpportunityCard key={o.id} opportunity={o} menu={menu(o)} won={won}/>)}</div>
     <button onClick={onAdd}><Plus size={14}/> Add Opportunity</button>
     <style jsx>{`.opp-column{border:1px solid var(--border);min-height:440px;display:flex;flex-direction:column;transition:background .15s}.opp-column header{display:flex;justify-content:space-between;align-items:center;padding:12px 10px 4px;font:17px var(--font-display)}.col-title,.col-meta{display:inline-flex;align-items:center;gap:8px}.col-meta{color:var(--muted)}.opp-column header b{font:11px var(--font-body);color:var(--text);background:color-mix(in srgb,var(--muted) 24%,transparent);padding:4px 8px}.opp-column>small{padding:0 10px 10px;color:var(--muted)}.opp-column>div{padding:0 8px;flex:1}.opp-column>button{margin:0 8px 8px;height:38px;border:1px solid var(--border);background:transparent;color:var(--text);display:flex;align-items:center;justify-content:center;gap:6px}.opp-column>button:hover{border-color:var(--green)}`}</style>
   </section>;
 }
 
-function OpportunityCard({opportunity:o,menu}:{opportunity:Opportunity;menu:React.ReactNode}){
+function OpportunityCard({opportunity:o,menu,won}:{opportunity:Opportunity;menu:React.ReactNode;won:boolean}){
   const{attributes,listeners,setNodeRef,transform,isDragging}=useDraggable({id:o.id});
-  return <article ref={setNodeRef} {...listeners} {...attributes} style={{transform:CSS.Translate.toString(transform),opacity:isDragging?.3:1}} className={`opp-card stage-${o.stage.toLowerCase()}`}>
-    <div><b>{o.name}</b><span style={{display:"inline-flex",alignItems:"center",gap:4,marginRight:-6}}>{o.stage==="Won"&&<CheckCircle2 size={16} color="var(--green)"/>}{menu}</span></div><p>{o.service}</p>
+  return <article ref={setNodeRef} {...listeners} {...attributes} style={{transform:CSS.Translate.toString(transform),opacity:isDragging?.3:1}} className={`opp-card stage-${o.stage.toLowerCase().replace(/[^a-z0-9]+/g,"-")}`}>
+    <div><b>{o.name}</b><span style={{display:"inline-flex",alignItems:"center",gap:4,marginRight:-6}}>{won&&<CheckCircle2 size={16} color="var(--green)"/>}{menu}</span></div><p>{o.service}</p>
     <footer><Money value={o.value}/><span className="avatar sm">{o.owner}</span></footer>
     <style jsx>{`.opp-card{border:1px solid var(--line);border-left:4px solid var(--muted);padding:10px 10px 8px;margin-bottom:8px;background:var(--panel-strong);touch-action:none;cursor:grab}.opp-card.stage-qualified{border-left-color:#75a6ff}.opp-card.stage-proposal{border-left-color:#5b8def}.opp-card.stage-negotiation{border-left-color:#f3b33c}.opp-card.stage-won{border-left-color:var(--green)}.opp-card>div,.opp-card footer{display:flex;justify-content:space-between;align-items:center;gap:8px}.opp-card p{color:var(--muted);font-size:12px;margin:3px 0 12px}`}</style>
   </article>;
 }
 
-function PipelineInsights({rows}:{rows:Opportunity[]}){
-  const total=Math.max(1,rows.length);const revenue=rows.reduce((s,o)=>s+o.value,0);const closing=rows.filter(o=>o.stage==="Negotiation"||o.stage==="Proposal").reduce((s,o)=>s+o.value,0);
+function PipelineInsights({rows,stages}:{rows:Opportunity[];stages:Stage[]}){
+  const total=Math.max(1,rows.length);const revenue=rows.reduce((s,o)=>s+o.value,0);const closing=rows.filter(o=>{const s=stages.find(x=>x.name===o.stage);return s&&!isWon(s)&&s.probability>=50}).reduce((s,o)=>s+o.value,0);
   return <Panel title="Pipeline Insights">
-    <div className="insight-top"><div className="funnel">{opportunityStages.map((s,i)=><i key={s} style={{width:`${100-i*14}%`,background:funnelShades[i]}}/>)}</div>
-      <div className="legend">{opportunityStages.map((s,i)=>{const n=rows.filter(r=>r.stage===s).length;return <p key={s}><i style={{background:funnelShades[i]}}/>{s}<b>{n} ({Math.round(n/total*100)}%)</b></p>})}</div></div>
+    <div className="insight-top"><div className="funnel">{stages.map((s,i)=><i key={s.id} style={{width:`${Math.max(24,100-i*14)}%`,background:funnelShades[i%funnelShades.length]}}/>)}</div>
+      <div className="legend">{stages.map((st,i)=>{const s=st.name;const n=rows.filter(r=>columnOf(stages,r)===s).length;return <p key={st.id}><i style={{background:funnelShades[i%funnelShades.length]}}/>{s}<b>{n} ({Math.round(n/total*100)}%)</b></p>})}</div></div>
     <div className="metric"><Target size={16}/><span>Projected Revenue</span><b><Money value={revenue}/></b></div>
     <div className="metric"><CalendarDays size={16}/><span>Expected Close (Next 90 Days)</span><b><Money value={closing}/></b></div>
     <div className="metric"><TrendingUp size={16}/><span>Pipeline Growth (MoM)</span><b style={{color:"var(--green)"}}>+18%</b></div>

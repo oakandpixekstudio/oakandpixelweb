@@ -140,7 +140,7 @@ async function saveNotifications(v: z.infer<typeof notifications>) {
 
 const loadAutomation = async () => (await db.select("automation_rules", { order: "created_at.asc" })).map(r => ({ id: str(r.id), name: str(r.name), trigger: str(r.trigger_event), action: str(r.action), delay: num(r.delay_days), enabled: r.enabled === true }));
 const loadServices = async () => (await db.select("services", { order: "sort_order.asc,created_at.asc" })).map(r => ({ id: str(r.id), name: str(r.name), description: str(r.description), setup: num(r.setup_fee), monthly: num(r.monthly_fee), active: r.active === true }));
-const loadStages = async () => (await db.select("pipeline_stages", { order: "sort_order.asc" })).map(r => ({ id: str(r.name), name: str(r.name), probability: num(r.probability), color: str(r.color, "#8e9a9c") }));
+const loadStages = async () => (await db.select("pipeline_stages", { order: "sort_order.asc" })).map(r => ({ id: str(r.name), name: str(r.name), probability: num(r.probability), color: str(r.color, "#8e9a9c"), kind: str(r.kind, "open") }));
 
 /** Stages are keyed by name: the UI keeps a stage's original name as its id, so a rename is an update, not a new stage. */
 async function saveStages(body: ListBody): Promise<Map<string, string>> {
