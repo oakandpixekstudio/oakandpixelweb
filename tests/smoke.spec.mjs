@@ -16,6 +16,6 @@ for (const route of CLEAN_PAGES) {
 
 test('homepage shows the web design agency positioning and plans', async ({ page }) => {
   await page.goto('/index.html', { waitUntil: 'load' });
-  await expect(page.locator('.hero-headline')).toContainText('Websites built');
+  await expect(page.locator('.hero-headline')).toContainText('Get a premium website');
   await expect(page.locator('.pricing-card')).toHaveCount(3);
 });
