@@ -1,5 +1,6 @@
 "use client";
 
+import { clientFigures, invoiceTotal } from "@/_lib/client-figures";
 import { useServiceNames } from "@/_lib/services";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,8 +24,6 @@ const clientFields: FieldDef[] = [
   { name: "contact", label: "Primary contact", required: true },
   { name: "email", label: "Email", type: "email", required: true },
   { name: "phone", label: "Phone", type: "tel", required: true },
-  { name: "pipeline", label: "Pipeline value (R)", type: "number", min: 0 },
-  { name: "billed", label: "Total billed (R)", type: "number", min: 0 },
 ];
 const contactFields: FieldDef[] = [
   { name: "name", label: "Full name", required: true, wide: true },
@@ -56,7 +55,7 @@ function useClientActions() {
   const save = (values: FormValues, existing?: Client) => {
     const name = String(values.name).trim();
     const base: Client = existing ?? { id: crypto.randomUUID(), name, initials: initialsOf(name), service: "", status: "Active", contact: "", email: "", phone: "", industry: "", pipeline: 0, billed: 0, since: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) };
-    const next = { ...base, name, initials: initialsOf(name), service: String(values.service), status: values.status as ClientStatus, industry: String(values.industry), pipeline: Number(values.pipeline), billed: Number(values.billed) };
+    const next = { ...base, name, initials: initialsOf(name), service: String(values.service), status: values.status as ClientStatus, industry: String(values.industry), pipeline: base.pipeline, billed: base.billed };
     const contacts = contactsOf({ ...next, contact: String(values.contact), email: String(values.email), phone: String(values.phone) });
     const withPrimary = contacts.map(c => c.primary ? { ...c, name: String(values.contact), email: String(values.email), phone: String(values.phone) } : c);
     upsertClient(applyContacts(next, withPrimary));
@@ -76,7 +75,7 @@ function useClientActions() {
   return { save, remove };
 }
 
-const toInitial = (client?: Client): Partial<FormValues> | undefined => client && ({ name: client.name, service: client.service, status: client.status, industry: client.industry, contact: client.contact, email: client.email, phone: client.phone, pipeline: client.pipeline, billed: client.billed });
+const toInitial = (client?: Client): Partial<FormValues> | undefined => client && ({ name: client.name, service: client.service, status: client.status, industry: client.industry, contact: client.contact, email: client.email, phone: client.phone });
 
 export function ClientsView() {
   const router = useRouter();
@@ -148,7 +147,7 @@ function ClientInspector({ client, menu }: { client: Client; menu: React.ReactNo
 
 export function ClientDetailView({ clientId }: { clientId: string }) {
   const router = useRouter();
-  const { clients, projects, emails, invoices, upsertClient } = useDemoData();
+  const { clients, projects, tasks, opportunities, emails, invoices, upsertClient } = useDemoData();
   const { save, remove } = useClientActions();
   const { confirm, toast } = useDialogs();
   const client = clients.find(c => c.id === clientId);
@@ -158,6 +157,11 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
   const tabs = ["Overview", "Projects", "Communication", "Invoices", "Contacts", "Files", "Activity", "Notes"];
   if (!client) return <><PageHero eyebrow="Clients" title="Client not found" subtitle="This client may have been deleted."/><Link href="/clients" className="button"><ArrowLeft size={16}/>Back to clients</Link></>;
   const contacts = contactsOf(client);
+  const mine = projects.filter(p => p.clientId === client.id);
+  const theirEmails = emails.filter(e => e.clientId === client.id);
+  const theirOpps = opportunities.filter(o => o.clientId === client.id && !/^(won|lost)$/i.test(o.stage));
+  const openTasks = tasks.filter(t => mine.some(p => p.id === t.projectId) && t.status !== "Completed").length;
+  const figures = clientFigures(client.id, opportunities, invoices);
 
   const saveContact = (values: FormValues, existing?: ClientContact) => {
     const contact: ClientContact = { id: existing?.id ?? crypto.randomUUID(), name: String(values.name).trim(), role: String(values.role), email: String(values.email).trim(), phone: String(values.phone), primary: Boolean(values.primary) };
@@ -182,9 +186,11 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
       <Link href="/emails" className="button primary"><Mail size={16}/>Send Email</Link></div>
     <div className="tabs page-tabs">{tabs.map(x => <button key={x} className={`tab ${tab === x ? "active" : ""}`} onClick={() => setTab(x)}>{x}</button>)}</div>
     {tab === "Overview" ? <div className="detail-grid">
-      <Panel title="Client overview"><div className="info-grid"><div className="info-box"><label>Status</label><StatusBadge value={client.status}/></div><div className="info-box"><label>Primary contact</label><b>{client.contact}</b></div><div className="info-box"><label>Email</label><b>{client.email}</b></div><div className="info-box"><label>Phone</label><b>{client.phone}</b></div></div></Panel>
-      <Panel title="Commercial summary"><div className="info-grid"><div className="info-box"><label>Pipeline</label><span className="section-title"><Money value={client.pipeline}/></span></div><div className="info-box"><label>Total billed</label><span className="section-title"><Money value={client.billed}/></span></div></div></Panel>
-      <Panel title="Active projects" className="wide">{projects.filter(p => p.clientId === client.id).map(p => <Link href={`/projects/${p.id}`} className="related-row" key={p.id}><FolderKanban size={17}/><span><b>{p.name}</b><small>{p.service} · {p.due}</small></span><StatusBadge value={p.stage}/></Link>)}</Panel>
+      <Panel title="Client overview"><div className="info-grid"><div className="info-box"><label>Status</label><StatusBadge value={client.status}/></div><div className="info-box"><label>Service</label><b>{client.service || "—"}</b></div><div className="info-box"><label>Primary contact</label><b>{client.contact}</b></div><div className="info-box"><label>Email</label><b>{client.email}</b></div><div className="info-box"><label>Phone</label><b>{client.phone}</b></div><div className="info-box"><label>Industry</label><b>{client.industry}</b></div><div className="info-box"><label>Client since</label><b>{client.since ?? "—"}</b></div><div className="info-box"><label>Active projects</label><b>{mine.filter(p => p.stage !== "Completed").length} of {mine.length}</b></div></div></Panel>
+      <Panel title="Commercial summary"><div className="info-grid"><div className="info-box"><label>Open pipeline</label><span className="section-title"><Money value={figures.pipeline}/></span></div><div className="info-box"><label>Total billed</label><span className="section-title"><Money value={figures.billed}/></span></div><div className="info-box"><label>Paid</label><span className="section-title"><Money value={figures.paid}/></span></div><div className="info-box"><label>Outstanding</label><span className="section-title"><Money value={figures.outstanding}/></span></div><div className="info-box"><label>Open tasks</label><b>{openTasks}</b></div><div className="info-box"><label>Emails</label><b>{theirEmails.length}</b></div></div></Panel>
+      <Panel title="Projects" className="wide">{mine.map(p => <Link href={`/projects/${p.id}`} className="related-row" key={p.id}><FolderKanban size={17}/><span><b>{p.name}</b><small>{p.service} · due {p.due}</small></span><Progress value={p.progress}/><StatusBadge value={p.stage}/></Link>)}{mine.length === 0 && <div className="empty" style={{ minHeight: 100 }}>No projects yet.</div>}</Panel>
+      <Panel title="Open opportunities">{theirOpps.map(o => <Link href="/pipeline" className="related-row" key={o.id}><span><b>{o.name}</b><small>{o.service} · {o.stage}</small></span><b><Money value={o.value}/></b></Link>)}{theirOpps.length === 0 && <div className="empty" style={{ minHeight: 100 }}>No open opportunities.</div>}</Panel>
+      <Panel title="Recent emails">{theirEmails.slice(0, 4).map(e => <Link href="/emails" className="related-row" key={e.id}><Mail size={17}/><span><b>{e.subject}</b><small>{e.folder} · {e.time}</small></span></Link>)}{theirEmails.length === 0 && <div className="empty" style={{ minHeight: 100 }}>No emails yet.</div>}</Panel>
     </div>
     : tab === "Contacts" ? <section className="panel">
       <header className="panel-header"><h2 className="section-title">Contacts</h2><button className="button primary" onClick={() => setContactForm({})}><Plus size={16}/>Add contact</button></header>
@@ -199,9 +205,9 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
         ]}/>
       </div>)}
     </section>
-    : tab === "Projects" ? <RecordTable rows={projects.filter(p => p.clientId === client.id).map(p => [p.name, p.service, p.stage, p.due])} headers={["Project", "Service", "Status", "Due"]}/>
+    : tab === "Projects" ? <RecordTable rows={mine.map(p => [<Link key="n" href={`/projects/${p.id}`}><strong>{p.name}</strong></Link>, p.service, <Progress key="p" value={p.progress}/>, <StatusBadge key="s" value={p.stage}/>, p.due])} headers={["Project", "Service", "Progress", "Status", "Due"]}/>
     : tab === "Communication" ? <RecordTable rows={emails.filter(e => e.clientId === client.id).map(e => [e.subject, e.from, e.folder, e.time])} headers={["Subject", "From", "Folder", "Date"]}/>
-    : tab === "Invoices" ? <RecordTable rows={invoices.filter(i => i.clientId === client.id).map(i => [i.id, i.status, i.issueDate, i.dueDate])} headers={["Invoice", "Status", "Issued", "Due"]}/>
+    : tab === "Invoices" ? <RecordTable rows={invoices.filter(i => i.clientId === client.id).map(i => [<Link key="n" href="/invoices"><strong>{i.id}</strong></Link>, <StatusBadge key="s" value={i.status}/>, i.issueDate, i.dueDate, `R${Math.round(invoiceTotal(i)).toLocaleString("en-ZA")}`, `R${Math.round(i.paid).toLocaleString("en-ZA")}`])} headers={["Invoice", "Status", "Issued", "Due", "Total", "Paid"]}/>
     : tab === "Files" ? <FilesPanel scope="client" id={client.id} boxed/>
     : tab === "Notes" ? <NotesPanel scope="client" id={client.id}/>
     : tab === "Activity" ? <ActivityPanel scope="client" id={client.id}/>
@@ -215,6 +221,6 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
   </>;
 }
 
-function RecordTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+function RecordTable({ headers, rows }: { headers: string[]; rows: React.ReactNode[][] }) {
   return <section className="panel table-wrap"><table className="data-table"><thead><tr>{headers.map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table>{rows.length === 0 && <div className="empty" style={{ minHeight: 120 }}>Nothing here yet.</div>}</section>;
 }
