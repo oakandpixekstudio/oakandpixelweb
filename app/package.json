@@ -21,6 +21,7 @@
     "motion": "latest",
     "next": "latest",
     "next-themes": "latest",
+    "pdf-lib": "^1.17.1",
     "react": "latest",
     "react-dom": "latest",
     "react-hook-form": "latest",
