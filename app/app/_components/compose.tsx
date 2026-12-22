@@ -10,7 +10,7 @@ import { useDialogs } from "@/_components/dialogs";
 import { buildSignatureHtml } from "@/_components/signature-modal";
 import { htmlToText, textToHtml } from "@/_lib/sanitize-html";
 
-export type ComposeInit = { mode: "new" | "reply" | "replyAll" | "forward"; to?: string[]; cc?: string[]; subject?: string; html?: string; draftId?: string; replyToId?: string };
+export type ComposeInit = { mode: "new" | "reply" | "replyAll" | "forward"; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; html?: string; draftId?: string; replyToId?: string };
 export type ComposeResult = {
   kind: "send" | "draft" | "schedule"; to: string[]; cc: string[]; bcc: string[]; subject: string; html: string;
   attachments: { name: string; size: number }[]; files: File[]; scheduledFor?: string;
@@ -53,9 +53,9 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
   const { confirm } = useDialogs();
   const [to, setTo] = useState<string[]>(init.to ?? []);
   const [cc, setCc] = useState<string[]>(init.cc ?? []);
-  const [bcc, setBcc] = useState<string[]>([]);
+  const [bcc, setBcc] = useState<string[]>(init.bcc ?? []);
   const [showCc, setShowCc] = useState((init.cc?.length ?? 0) > 0);
-  const [showBcc, setShowBcc] = useState(false);
+  const [showBcc, setShowBcc] = useState((init.bcc?.length ?? 0) > 0);
   const [subject, setSubject] = useState(init.subject ?? "");
   const [html, setHtml] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -140,7 +140,7 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
           <button type="button" className="icon-button" aria-label="Discard" title="Discard" onClick={requestClose}><Trash2 size={17}/></button>
         </div>
       </div>
-      <p className="compose-note">{live ? "Sent from your address under Settings → Email, and kept in Sent. Scheduled sending is not available yet." : "Demonstration: messages are stored in this browser only. No email is delivered."}</p>
+      <p className="compose-note">{live ? "Sent from your address under Settings → Email, and kept in Sent. Scheduled messages go out within a few minutes of their time." : "Demonstration: messages are stored in this browser only. No email is delivered."}</p>
     </div>
   </div>, document.body);
 }

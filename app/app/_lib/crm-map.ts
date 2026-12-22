@@ -34,6 +34,26 @@ const localParts = (date: Date) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(date).map(x => [x.type, x.value]));
   return { y: p.year, mo: Number(p.month), d: p.day, hm: `${p.hour === "24" ? "00" : p.hour}:${p.minute}`, key: `${p.year}-${p.month}-${p.day}` };
 };
+/** The moment a wall-clock date and time ("2026-12-24", "09:00") fall on in the workspace's time zone. Null if either is not real. */
+export function zonedInstant(date: string, time: string, tz = TZ): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date), t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t) return null;
+  const [y, mo, day, h, mi] = [d[1], d[2], d[3], t[1], t[2]].map(Number);
+  const guess = Date.UTC(y, mo - 1, day, h, mi);
+  const check = new Date(guess);
+  if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== day || h > 23 || mi > 59) return null;
+  const offsetAt = (ms: number) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) === 24 ? 0 : Number(p.hour), Number(p.minute)) - ms;
+  };
+  return new Date(guess - offsetAt(guess - offsetAt(guess)));
+}
+/** When a scheduled message will go: "Today 15:00" or "24 Dec 09:00". */
+export function scheduleLabel(value: unknown, now = new Date()): string {
+  const at = new Date(str(value)); if (Number.isNaN(at.getTime())) return "";
+  const a = localParts(at);
+  return a.key === localParts(now).key ? `Today ${a.hm}` : `${a.d} ${MONTHS[a.mo - 1]} ${a.hm}`;
+}
 /** A timestamp as the inbox shows it: "14:21" today, "Yesterday", else "16 Nov". */
 export function mailTime(value: unknown, now = new Date()): string {
   const at = new Date(str(value)); if (Number.isNaN(at.getTime())) return "";
@@ -83,7 +103,7 @@ export function emailFromRow(r: Row, attachments: string[] = [], attachmentIds: 
   const stamp = r.folder === "Sent" ? r.sent_at : r.received_at;
   return {
     id: str(r.id), clientId: str(r.client_id), projectId: r.project_id ? str(r.project_id) : undefined, folder: str(r.folder, "Inbox"), from: str(r.from_name) || str(r.from_address),
-    subject: str(r.subject), preview: str(r.preview), body: str(r.body_text), time: mailTime(stamp ?? r.created_at),
+    subject: str(r.subject), preview: str(r.preview), body: str(r.body_text), time: r.folder === "Scheduled" && r.scheduled_for ? scheduleLabel(r.scheduled_for) : mailTime(stamp ?? r.created_at),
     ...(r.unread ? { unread: true } : {}), ...(r.starred ? { starred: true } : {}), ...(attachments.length ? { attachments } : {}), ...(attachmentIds.some(Boolean) ? { attachmentIds } : {}), ...(r.from_address ? { fromAddress: str(r.from_address) } : {}),
     ...(r.body_html ? { html: str(r.body_html) } : {}), ...(to.length ? { to } : {}), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), ...(r.scheduled_for ? { scheduledFor: str(r.scheduled_for) } : {}),
   };
