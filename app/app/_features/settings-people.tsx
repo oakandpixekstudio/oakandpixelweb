@@ -11,6 +11,7 @@ import { RowMenu } from "@/_components/row-menu";
 import { Pane, Switch, money } from "@/_features/settings-ui";
 import { logAudit, usePersisted } from "@/_lib/settings-store";
 import { COLOURS, DEFAULT_STAGES, type Stage } from "@/_lib/pipeline";
+import { DEFAULT_SERVICES, type Service } from "@/_lib/services";
 
 /* ------------------------------------------------------------------ roles */
 
@@ -157,19 +158,12 @@ export function RolesPermissions() {
 
 /* --------------------------------------------------------------- services */
 
-type Service = { id: string; name: string; description: string; setup: number; monthly: number; active: boolean };
-const DEFAULT_SERVICES: Service[] = [
-  { id: "s1", name: "Signature Plan", description: "Custom website up to 5 pages, mobile responsive, contact forms, basic SEO, hosting and 2 monthly content updates.", setup: 12500, monthly: 1800, active: true },
-  { id: "s2", name: "Growth Plan", description: "Up to 10 pages, landing pages, online booking, blog or CMS, integrations, monthly SEO report and priority support.", setup: 25000, monthly: 3200, active: true },
-  { id: "s3", name: "Premium Plan", description: "Fully bespoke design, advanced animation, e-commerce or client portal, unlimited updates and a dedicated account lead.", setup: 55000, monthly: 6500, active: true },
-  { id: "s4", name: "Website Scoping Call", description: "A free conversation to match the right plan to the business.", setup: 0, monthly: 0, active: true },
-];
 const serviceFields = [
   { name: "name", label: "Service name", required: true, wide: true },
   { name: "description", label: "Description", type: "textarea" as const },
   { name: "setup", label: "Once-off setup fee (R)", type: "number" as const, min: 0 },
   { name: "monthly", label: "Monthly fee (R)", type: "number" as const, min: 0 },
-  { name: "active", label: "Offer this service (shows when creating projects and opportunities)", type: "checkbox" as const },
+  { name: "active", label: "Offer this service (shows when creating clients, projects, opportunities and invoices)", type: "checkbox" as const },
 ];
 
 export function ServicesOfferings() {
