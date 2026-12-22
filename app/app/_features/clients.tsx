@@ -1,5 +1,6 @@
 "use client";
 
+import { useServiceNames } from "@/_lib/services";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -88,7 +89,7 @@ export function ClientsView() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
   const pageSize = 8;
   const activeCount = (id: string) => projects.filter(p => p.clientId === id && p.stage !== "Completed").length;
-  const services = Array.from(new Set(clients.map(c => c.service)));
+  const services = useServiceNames();
   const filtered = clients.filter(c => (c.name + c.service + c.contact).toLowerCase().includes(query.toLowerCase()) && (status === "All Statuses" || c.status === status) && (service === "All Services" || c.service === service) && (scope === "All Clients" || (scope === "With active projects" ? activeCount(c.id) > 0 : activeCount(c.id) === 0)));
   const value = (c: Client, key: SortKey) => key === "name" ? c.name : key === "service" ? c.service : key === "projects" ? activeCount(c.id) : key === "pipeline" ? c.pipeline : c.status;
   const rows = sort ? [...filtered].sort((a, b) => { const x = value(a, sort.key), y = value(b, sort.key); return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir; }) : filtered;

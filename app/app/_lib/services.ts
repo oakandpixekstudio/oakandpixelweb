@@ -28,3 +28,6 @@ export const serviceNamed = (services: Service[], name: string) => services.find
 /** The projects a package creates. Falls back to the built-in list, then to the service's own name. */
 export const projectsOf = (service: Service) =>
   service.projects?.length ? service.projects : DEFAULT_SERVICES.find(s => s.name === service.name)?.projects ?? [service.name];
+
+/** Names of the offered services, for the Service filters. */
+export const useServiceNames = () => useOfferedServices().map(s => s.name);

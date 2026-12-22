@@ -1,5 +1,6 @@
 "use client";
 
+import { useServiceNames } from "@/_lib/services";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -99,7 +100,7 @@ export function PipelineView(){
   const weighted=weightedValue(stages,opportunities);
   const openCount=opportunities.filter(o=>!isWon(stages.find(s=>s.name===o.stage))).length;
   const wonCount=opportunities.filter(o=>isWon(stages.find(s=>s.name===o.stage))).length;
-  const services=Array.from(new Set(opportunities.map(o=>o.service)));const owners=Array.from(new Set(opportunities.map(o=>o.owner)));
+  const services=useServiceNames();const owners=Array.from(new Set(opportunities.map(o=>o.owner)));
   const visible=opportunities.filter(o=>(o.name+o.service).toLowerCase().includes(q.toLowerCase())&&(service==="All Services"||o.service===service)&&(owner==="All Owners"||o.owner===owner));
   const menuFor=(o:Opportunity)=><RowMenu label={`Actions for ${o.name}`} size={16} items={[{label:"Open client",icon:ExternalLink,onClick:()=>router.push(`/clients/${o.clientId}`)},{label:"Edit opportunity",icon:Pencil,onClick:()=>setForm({mode:"edit",opportunity:o})},{label:"Delete opportunity",icon:Trash2,tone:"danger",separatorBefore:true,onClick:()=>{void actions.remove(o)}}]}/>;
   function end(e:DragEndEvent){const id=String(e.active.id);const over=String(e.over?.id??"");const stage=stages.some(s=>s.name===over)?over:opportunities.find(o=>o.id===over)?.stage;if(stage)moveOpportunity(id,stage)}

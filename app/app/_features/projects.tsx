@@ -12,7 +12,7 @@ import { RecordForm, type FieldDef, type FormValues } from "@/_components/record
 import { RowMenu } from "@/_components/row-menu";
 import { useDialogs } from "@/_components/dialogs";
 import { useDemoData } from "@/_providers/demo-data-provider";
-import { projectsOf, serviceNamed, useServices } from "@/_lib/services";
+import { projectsOf, serviceNamed, useServiceNames, useServices } from "@/_lib/services";
 import { FilesPanel, NotesPanel } from "@/_features/related-tabs";
 
 import type { Project, ProjectStage } from "@/_types";
@@ -80,7 +80,7 @@ export function ProjectsView(){
   const[selected,setSelected]=useState(projects[0]?.id);const[page,setPage]=useState(1);const[checked,setChecked]=useState<string[]>([]);const[sortName,setSortName]=useState<1|-1|0>(0);
   const pageSize=8;
   const clientName=(id:string)=>clients.find(c=>c.id===id)?.name??"";
-  const services=Array.from(new Set(projects.map(p=>p.service)));
+  const services=useServiceNames();
   const filtered=projects.filter(p=>(p.name+clientName(p.clientId)).toLowerCase().includes(q.toLowerCase())&&(client==="All Clients"||clientName(p.clientId)===client)&&(status==="All Statuses"||p.stage===status)&&(service==="All Services"||p.service===service));
   const rows=sortName===0?filtered:[...filtered].sort((a,b)=>a.name.localeCompare(b.name)*sortName);
   const pages=Math.max(1,Math.ceil(rows.length/pageSize));const current=Math.min(page,pages);const pageRows=rows.slice((current-1)*pageSize,current*pageSize);
@@ -143,7 +143,7 @@ export function ProjectBoardView(){
   const[q,setQ]=useState("");const[client,setClient]=useState("All Clients");const[service,setService]=useState("All Services");const[member,setMember]=useState("All Team Members");
   const sensors=useSensors(useSensor(PointerSensor,{activationConstraint:{distance:5}}));
   const clientName=(id:string)=>clients.find(c=>c.id===id)?.name??"";
-  const services=Array.from(new Set(projects.map(p=>p.service)));
+  const services=useServiceNames();
   const visible=projects.filter(p=>(p.name+clientName(p.clientId)).toLowerCase().includes(q.toLowerCase())&&(client==="All Clients"||clientName(p.clientId)===client)&&(service==="All Services"||p.service===service)&&(member==="All Team Members"||teamFor(p).includes(member)));
   function end(e:DragEndEvent){const id=String(e.active.id);const over=String(e.over?.id??"");const stage=stages.includes(over as ProjectStage)?over as ProjectStage:projects.find(p=>p.id===over)?.stage;if(stage)moveProject(id,stage);setActive(null)}
   const checklist=(p:Project)=>{const own=tasks.filter(t=>t.projectId===p.id);return own.length?`${own.filter(t=>t.status==="Completed").length}/${own.length}`:null};
