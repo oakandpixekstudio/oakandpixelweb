@@ -537,3 +537,7 @@ svg.lucide * { vector-effect: non-scaling-stroke; }
 :root:not(.light) .body > .rich blockquote { color: #5b6670; border-left-color: #d5dbe0; }
 :root:not(.light) .body > .rich { overflow-x: auto; }
 :root:not(.light) .body > .rich img { max-width: 100% !important; height: auto !important; }
+
+/* The quoted original in a reply keeps the sender's dark text, so in dark mode it sits on a white sheet too. */
+:root:not(.light) .rte-surface blockquote { background: #fff; color: #1c2227; padding: 12px 16px; border-radius: 8px; border-left-color: #d5dbe0; overflow-x: auto; }
+:root:not(.light) .rte-surface blockquote img { max-width: 100% !important; height: auto !important; }
