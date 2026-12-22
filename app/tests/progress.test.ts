@@ -4,9 +4,15 @@ import { projectProgress } from "@/_lib/progress";
 const task = (projectId: string, status: "To Do" | "In Progress" | "Completed", progress: number) => ({ projectId, status, progress });
 
 describe("projectProgress", () => {
-  it("is 0 with no tasks, or 100 once the project is Completed", () => {
+  it("follows the stage when there are no tasks", () => {
     expect(projectProgress({ id: "p", stage: "Backlog" }, [])).toBe(0);
+    expect(projectProgress({ id: "p", stage: "To Do" }, [])).toBe(10);
+    expect(projectProgress({ id: "p", stage: "In Progress" }, [])).toBe(50);
+    expect(projectProgress({ id: "p", stage: "In Review" }, [])).toBe(85);
     expect(projectProgress({ id: "p", stage: "Completed" }, [])).toBe(100);
+  });
+  it("is 100 once Completed, even with open tasks", () => {
+    expect(projectProgress({ id: "p", stage: "Completed" }, [task("p", "To Do", 0)])).toBe(100);
   });
   it("averages the project's own tasks only", () => {
     const tasks = [task("p", "Completed", 40), task("p", "In Progress", 50), task("other", "Completed", 100)];
