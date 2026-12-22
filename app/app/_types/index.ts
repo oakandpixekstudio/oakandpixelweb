@@ -21,7 +21,7 @@ export interface Task {
 }
 export interface EmailMessage {
   id: string; clientId: string; projectId?: string; folder: string; from: string; subject: string; preview: string;
-  body: string; time: string; unread?: boolean; starred?: boolean; attachments?: string[]; html?: string; to?: string[]; cc?: string[]; bcc?: string[]; scheduledFor?: string;
+  body: string; time: string; unread?: boolean; starred?: boolean; attachments?: string[]; attachmentIds?: string[]; fromAddress?: string; html?: string; to?: string[]; cc?: string[]; bcc?: string[]; scheduledFor?: string;
 }
 export interface Template { id: string; name: string; type: string; service: string; updated: string; body: string; }
 export interface InvoiceItem { description: string; quantity: number; unitPrice: number; }

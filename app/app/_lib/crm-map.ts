@@ -77,14 +77,14 @@ export const invoiceFromRow = (r: Row, items: Row[] = []): Invoice => ({
   issueDate: displayDate(r.issue_date), dueDate: displayDate(r.due_date), taxRate: num(r.tax_rate, 15), paid: num(r.amount_paid),
   items: [...items].sort((a, b) => num(a.position) - num(b.position)).map(i => ({ description: str(i.description), quantity: num(i.quantity, 1), unitPrice: num(i.unit_price) })),
 });
-export function emailFromRow(r: Row, attachments: string[] = []): EmailMessage {
+export function emailFromRow(r: Row, attachments: string[] = [], attachmentIds: string[] = []): EmailMessage {
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
   const to = list(r.to_addresses), cc = list(r.cc_addresses), bcc = list(r.bcc_addresses);
   const stamp = r.folder === "Sent" ? r.sent_at : r.received_at;
   return {
     id: str(r.id), clientId: str(r.client_id), projectId: r.project_id ? str(r.project_id) : undefined, folder: str(r.folder, "Inbox"), from: str(r.from_name) || str(r.from_address),
     subject: str(r.subject), preview: str(r.preview), body: str(r.body_text), time: mailTime(stamp ?? r.created_at),
-    ...(r.unread ? { unread: true } : {}), ...(r.starred ? { starred: true } : {}), ...(attachments.length ? { attachments } : {}),
+    ...(r.unread ? { unread: true } : {}), ...(r.starred ? { starred: true } : {}), ...(attachments.length ? { attachments } : {}), ...(attachmentIds.some(Boolean) ? { attachmentIds } : {}), ...(r.from_address ? { fromAddress: str(r.from_address) } : {}),
     ...(r.body_html ? { html: str(r.body_html) } : {}), ...(to.length ? { to } : {}), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), ...(r.scheduled_for ? { scheduledFor: str(r.scheduled_for) } : {}),
   };
 }
@@ -151,7 +151,7 @@ export function emailToRow(e: Partial<EmailMessage>): Row {
   const clean = (v: string | undefined) => (v ? v : null);
   put(r, "client_id", e.clientId === undefined ? undefined : clean(e.clientId)); put(r, "project_id", e.projectId === undefined ? undefined : clean(e.projectId));
   if (e.folder !== undefined) { r.folder = e.folder; r.direction = e.folder === "Inbox" || e.folder === "Junk" || e.folder === "Archive" || e.folder === "Trash" ? "inbound" : "outbound"; }
-  if (e.from !== undefined) { r.from_name = e.from; r.from_address = ""; }
+  if (e.from !== undefined) { r.from_name = e.from; r.from_address = e.fromAddress ?? ""; }
   put(r, "subject", e.subject); put(r, "preview", e.preview); put(r, "body_text", e.body); put(r, "body_html", e.html);
   put(r, "unread", e.unread === undefined ? undefined : Boolean(e.unread)); put(r, "starred", e.starred === undefined ? undefined : Boolean(e.starred));
   put(r, "to_addresses", e.to); put(r, "cc_addresses", e.cc); put(r, "bcc_addresses", e.bcc); put(r, "scheduled_for", e.scheduledFor === undefined ? undefined : e.scheduledFor || null);

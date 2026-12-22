@@ -10,10 +10,10 @@ import { useDialogs } from "@/_components/dialogs";
 import { buildSignatureHtml } from "@/_components/signature-modal";
 import { htmlToText, textToHtml } from "@/_lib/sanitize-html";
 
-export type ComposeInit = { mode: "new" | "reply" | "replyAll" | "forward"; to?: string[]; cc?: string[]; subject?: string; html?: string; draftId?: string };
+export type ComposeInit = { mode: "new" | "reply" | "replyAll" | "forward"; to?: string[]; cc?: string[]; subject?: string; html?: string; draftId?: string; replyToId?: string };
 export type ComposeResult = {
   kind: "send" | "draft" | "schedule"; to: string[]; cc: string[]; bcc: string[]; subject: string; html: string;
-  attachments: { name: string; size: number }[]; scheduledFor?: string;
+  attachments: { name: string; size: number }[]; files: File[]; scheduledFor?: string;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -48,7 +48,7 @@ function RecipientField({ label, values, onChange, suggestions, autoFocus }: {
   </div>;
 }
 
-export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; onClose: () => void; onSubmit: (result: ComposeResult) => void }) {
+export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; onClose: () => void; onSubmit: (result: ComposeResult) => void | string | Promise<string | void> }) {
   const { clients, templates, signature, live } = useDemoData();
   const { confirm } = useDialogs();
   const [to, setTo] = useState<string[]>(init.to ?? []);
@@ -85,7 +85,9 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
     setFiles(current => [...current, ...incoming.filter(f => !current.some(c => c.name === f.name && c.size === f.size))]);
   };
 
-  const submit = (kind: ComposeResult["kind"]) => {
+  const [busy, setBusy] = useState(false);
+  const submit = async (kind: ComposeResult["kind"]) => {
+    if (busy) return;
     const all = [...to, ...cc, ...bcc];
     if (kind !== "draft") {
       if (to.length + cc.length + bcc.length === 0) { setError("Add at least one recipient."); return; }
@@ -93,7 +95,13 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
       if (bad) { setError(`“${bad}” is not a valid email address.`); return; }
     }
     if (kind === "schedule" && !sendDate) { setError("Choose a date to send this message."); return; }
-    onSubmit({ kind, to, cc, bcc, subject: subject.trim() || "(no subject)", html, attachments: files.map(f => ({ name: f.name, size: f.size })), scheduledFor: kind === "schedule" ? `${sendDate} ${sendTime}` : undefined });
+    setError("");
+    setBusy(true);
+    try {
+      // The page may refuse (for example, the email service said no); then the message stays open with the reason.
+      const problem = await onSubmit({ kind, to, cc, bcc, subject: subject.trim() || "(no subject)", html, attachments: files.map(f => ({ name: f.name, size: f.size })), files, scheduledFor: kind === "schedule" ? `${sendDate} ${sendTime}` : undefined });
+      if (typeof problem === "string") setError(problem);
+    } finally { setBusy(false); }
   };
 
   return createPortal(<div className="modal-backdrop compose-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) requestClose(); }}>
@@ -115,7 +123,7 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
       </div>
       <div className="modal-footer compose-foot">
         <div className="rte-group" role="group" aria-label="Send">
-          <button type="button" className="button primary" onClick={() => submit("send")}><Send size={16}/>Send</button>
+          <button type="button" className="button primary" disabled={busy} onClick={() => submit("send")}><Send size={16}/>Send</button>
           <button type="button" className={`button ${scheduling ? "outline" : ""}`} onClick={() => setScheduling(v => !v)}><Clock size={16}/>Send later</button>
         </div>
         <div className="rte-group" role="group" aria-label="Insert">
@@ -132,7 +140,7 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
           <button type="button" className="icon-button" aria-label="Discard" title="Discard" onClick={requestClose}><Trash2 size={17}/></button>
         </div>
       </div>
-      <p className="compose-note">{live ? "Messages are saved in the workspace. No email is delivered." : "Demonstration: messages are stored in this browser only. No email is delivered."}</p>
+      <p className="compose-note">{live ? "Sent from your address under Settings → Email, and kept in Sent. Scheduled sending is not available yet." : "Demonstration: messages are stored in this browser only. No email is delivered."}</p>
     </div>
   </div>, document.body);
 }
