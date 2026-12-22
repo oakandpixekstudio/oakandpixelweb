@@ -23,6 +23,8 @@ function config() {
   if (!url || !key) throw new NotConfiguredError();
   return { url, key };
 }
+/** Connection details for the Storage API, which lives beside PostgREST on the same project. */
+export const connection = config;
 export const isConfigured = () => Boolean(envUrl() && envKey());
 
 type Options = { method?: "GET" | "POST" | "PATCH" | "DELETE"; query?: Record<string, string>; body?: unknown; prefer?: string };
