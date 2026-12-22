@@ -66,7 +66,13 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
   const [dragging, setDragging] = useState(false);
   const editor = useRef<EditorHandle | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [initialHtml] = useState(init.html ?? buildSignatureHtml(signature));
+  // A reply or forward opens with the quoted message; the signature goes above it. A saved draft already holds its own signature.
+  const [initialHtml] = useState(() => {
+    if (init.html === undefined) return buildSignatureHtml(signature);
+    if (init.draftId || !init.replyToId) return init.html;
+    const sig = buildSignatureHtml(signature);
+    return sig ? sig + init.html.replace(/^(<div><br><\/div>)+/, "") : init.html;
+  });
   const suggestions = clients.map(c => ({ name: c.contact || c.name, email: c.email }));
   const dirty = to.length > 0 || cc.length > 0 || bcc.length > 0 || subject.trim() !== "" || files.length > 0 || htmlToText(html) !== htmlToText(initialHtml);
 
