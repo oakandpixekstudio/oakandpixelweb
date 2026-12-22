@@ -12,6 +12,7 @@ import { Pane, Switch, money } from "@/_features/settings-ui";
 import { logAudit, usePersisted } from "@/_lib/settings-store";
 import { COLOURS, DEFAULT_STAGES, type Stage } from "@/_lib/pipeline";
 import { DEFAULT_SERVICES, type Service } from "@/_lib/services";
+import { DEFAULT_MEMBERS, initialsOf as initials, type Member } from "@/_lib/people";
 
 /* ------------------------------------------------------------------ roles */
 
@@ -32,16 +33,6 @@ export const DEFAULT_ROLES: Role[] = [
   { id: "viewer", name: "Viewer", description: "Read-only access to clients, projects and reports.", system: true, perms: grid((m, a) => a === "view" && ["Clients", "Projects", "Pipeline", "Tasks", "Reports"].includes(m)) },
 ];
 
-export type Member = { id: string; name: string; email: string; role: string; status: "Active" | "Invited" | "Disabled"; last: string };
-export const DEFAULT_MEMBERS: Member[] = [
-  { id: "m1", name: "Oak & Pixel Admin", email: "info@oakandpixel.co.za", role: "Owner", status: "Active", last: "Today" },
-  { id: "m2", name: "Lerato Maseko", email: "lerato@oakandpixel.co.za", role: "Manager", status: "Active", last: "Today" },
-  { id: "m3", name: "Thandi Moyo", email: "thandi@oakandpixel.co.za", role: "Member", status: "Active", last: "Yesterday" },
-  { id: "m4", name: "Sizwe Dlamini", email: "sizwe@oakandpixel.co.za", role: "Member", status: "Active", last: "2 days ago" },
-  { id: "m5", name: "Naledi Bhengu", email: "naledi@oakandpixel.co.za", role: "Viewer", status: "Invited", last: "Never" },
-];
-
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join("") || "?";
 
 export function PeopleAccess() {
   const { live } = useDemoData();

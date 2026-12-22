@@ -6,11 +6,14 @@ import { Plus, Trash2, X } from "lucide-react";
 import { DatePicker, Select } from "@/_components/controls";
 import type { InvoiceItem } from "@/_types";
 import { projectsOf, serviceNamed, useOfferedServices } from "@/_lib/services";
+import { initialsOf, useActiveMembers } from "@/_lib/people";
 
-export type FieldOption = string | { value: string; label: string };
+export type FieldOption = string | { value: string; label: string; short?: string };
 export type FieldDef = {
-  name: string; label: string; type?: "text" | "email" | "tel" | "number" | "textarea" | "select" | "date" | "checkbox" | "items";
+  name: string; label: string; type?: "text" | "email" | "tel" | "number" | "textarea" | "select" | "date" | "checkbox" | "items" | "person";
   options?: FieldOption[]; required?: boolean; wide?: boolean; placeholder?: string; min?: number; max?: number; hint?: string;
+  /** Internal: a select whose current value must be one of its options. */ strict?: boolean;
+  /** For type "person": store (and show once picked) the person's initials, or their full name. */ person?: "initials" | "name";
 };
 export type FormValue = string | number | boolean | InvoiceItem[];
 export type FormValues = Record<string, FormValue>;
@@ -71,16 +74,21 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
 }) {
   // "Service" is picked from the services offered in Settings; a record keeps an older label it already has.
   const offered = useOfferedServices();
+  const people = useActiveMembers();
   fields = fields.map(f => {
+    if (f.type === "person") {
+      // Pick from the people in Settings. A value that is not one of them (older records) is not offered, so the user picks a real person.
+      const asName = f.person === "name";
+      return { ...f, type: "select" as const, placeholder: undefined, strict: true, options: [{ value: "", label: "Choose a person…" }, ...people.map(m => ({ value: asName ? m.name : initialsOf(m.name), label: asName ? m.name : `${m.name} · ${m.role}`, short: asName ? undefined : initialsOf(m.name) }))] };
+    }
     if (f.name !== "service" || (f.type && f.type !== "text") || offered.length === 0) return f;
     const names = offered.map(s => s.name), current = String(initial?.service ?? "");
     // A label that is no longer an offered service (e.g. "Website & CMS") is not offered; the user picks a real one.
-    return { ...f, type: "select" as const, placeholder: undefined, options: current && !names.includes(current) ? [{ value: "", label: "Choose a service…" }, ...names] : names };
+    return { ...f, type: "select" as const, placeholder: undefined, strict: true, options: current && !names.includes(current) ? [{ value: "", label: "Choose a service…" }, ...names] : names };
   });
   const [values, setValues] = useState<FormValues>(() => {
     const start = { ...Object.fromEntries(fields.map(f => [f.name, defaultFor(f)])), ...initial } as FormValues;
-    const service = fields.find(f => f.name === "service" && f.type === "select");
-    if (service && !(service.options ?? []).some(o => optionOf(o).value === start.service)) start.service = "";
+    fields.filter(f => f.strict).forEach(f => { if (!(f.options ?? []).some(o => optionOf(o).value === start[f.name])) start[f.name] = ""; });
     return start;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -123,7 +131,7 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
           return <div key={field.name} className={`field ${wide ? "wide" : ""}`}>
             {field.type !== "checkbox" && <label htmlFor={id}>{field.label}{field.required && <span aria-hidden="true"> *</span>}</label>}
             {field.type === "textarea" ? <textarea id={id} className="textarea" rows={4} value={String(value)} placeholder={field.placeholder} onChange={e => set(field.name, e.target.value)}/>
-              : field.type === "select" ? <Select aria-label={field.label} value={String(value)} onChange={e => set(field.name, e.target.value)}>{(field.options ?? []).map(o => { const opt = optionOf(o); return <option key={opt.value} value={opt.value}>{opt.label}</option>; })}</Select>
+              : field.type === "select" ? <Select aria-label={field.label} value={String(value)} onChange={e => set(field.name, e.target.value)}>{(field.options ?? []).map(o => { const opt = optionOf(o); return <option key={opt.value} value={opt.value} data-short={opt.short}>{opt.label}</option>; })}</Select>
               : field.type === "date" ? <DatePicker aria-label={field.label} value={String(value)} onChange={v => set(field.name, v)} placeholder={field.placeholder ?? "Select a date"}/>
               : field.type === "checkbox" ? <label className="check-row"><input type="checkbox" className="check" checked={Boolean(value)} onChange={e => set(field.name, e.target.checked)}/>{field.label}</label>
               : field.type === "items" ? <ItemsEditor items={value as InvoiceItem[]} onChange={items => set(field.name, items)}/>
