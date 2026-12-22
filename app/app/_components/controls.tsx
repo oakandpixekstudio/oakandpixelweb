@@ -49,15 +49,15 @@ export function useDismiss(open: boolean, close: () => void, refs: React.RefObje
 /* ------------------------------------------------------------------
    Select: drop-in replacement for a native <select> with <option>s.
    ------------------------------------------------------------------ */
-type Option = { value: string; label: ReactNode };
+type Option = { value: string; label: ReactNode; /** What the closed field shows, when shorter than the list label. */ short?: ReactNode };
 
 function readOptions(children: ReactNode): Option[] {
   const options: Option[] = [];
   Children.toArray(children).forEach(child => {
-    if (!isValidElement<{ value?: string; children?: ReactNode }>(child) || child.type !== "option") return;
+    if (!isValidElement<{ value?: string; children?: ReactNode; "data-short"?: string }>(child) || child.type !== "option") return;
     const label = child.props.children;
     const value = child.props.value ?? (typeof label === "string" ? label : String(Children.toArray(label).join("")));
-    options.push({ value: String(value), label });
+    options.push({ value: String(value), label, short: child.props["data-short"] });
   });
   return options;
 }
@@ -101,7 +101,7 @@ export function Select({ value, defaultValue, onChange, children, name, classNam
 
   return <div className={`select-root ${className}`} style={style}>
     <button type="button" ref={trigger} className="select-trigger" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={rest["aria-label"]} onClick={() => open ? setOpen(false) : openList()} onKeyDown={onKeyDown}>
-      <span className="select-value">{selected?.label}</span>
+      <span className="select-value">{selected?.short ?? selected?.label}</span>
       <ChevronDown size={16} className={`select-chevron ${open ? "open" : ""}`}/>
     </button>
     {name && <input type="hidden" name={name} value={current}/>}

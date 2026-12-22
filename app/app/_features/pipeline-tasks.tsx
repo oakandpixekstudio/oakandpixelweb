@@ -28,7 +28,7 @@ function useTaskActions() {
   const fields: FieldDef[] = [
     { name: "title", label: "Task title", required: true, wide: true },
     { name: "projectId", label: "Project", type: "select", required: true, options: projects.map(p => ({ value: p.id, label: p.name })) },
-    { name: "assignee", label: "Assignee (initials)", required: true, placeholder: "e.g. LM" },
+    { name: "assignee", label: "Assignee", type: "person", person: "initials", required: true },
     { name: "priority", label: "Priority", type: "select", options: ["Low", "Medium", "High"] },
     { name: "status", label: "Status", type: "select", options: taskStatuses },
     { name: "due", label: "Due date", type: "date", required: true },
@@ -62,7 +62,7 @@ function useOpportunityActions() {
     { name: "service", label: "Service", required: true, placeholder: "e.g. Website & CMS" },
     { name: "stage", label: "Stage", type: "select", options: stages.map(s => s.name) },
     { name: "value", label: "Value (R)", type: "number", min: 0 },
-    { name: "owner", label: "Owner (initials)", required: true, placeholder: "e.g. KM" },
+    { name: "owner", label: "Owner", type: "person", person: "initials", required: true },
   ];
   const initialOf = (o?: Opportunity, stage?: OpportunityStage): Partial<FormValues> => o ? { name: o.name, clientId: o.clientId, service: o.service, stage: o.stage, value: o.value, owner: o.owner } : { clientId: clients[0]?.id ?? "", name: clients[0]?.name ?? "", stage: stage ?? stages[0]?.name ?? "Lead" };
   const save = (values: FormValues, existing?: Opportunity) => {
