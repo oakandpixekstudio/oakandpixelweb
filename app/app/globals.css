@@ -530,3 +530,10 @@ svg.lucide * { vector-effect: non-scaling-stroke; }
 .rt-compose{display:grid;gap:8px;margin-bottom:12px}
 .rt-compose .button{justify-self:end}
 .rt-void{opacity:.55;text-decoration:line-through}
+
+/* Received email is written for a white page: its own dark text and logos vanish on the dark theme.
+   In dark mode the message body sits on a white sheet, as mail apps do. */
+:root:not(.light) .body > .rich { background: #fff; color: #1c2227; padding: 18px 20px; border-radius: 8px; }
+:root:not(.light) .body > .rich blockquote { color: #5b6670; border-left-color: #d5dbe0; }
+:root:not(.light) .body > .rich { overflow-x: auto; }
+:root:not(.light) .body > .rich img { max-width: 100% !important; height: auto !important; }
