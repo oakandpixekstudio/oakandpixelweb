@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, X } from "lucide-react";
 import { DatePicker, Select } from "@/_components/controls";
 import type { InvoiceItem } from "@/_types";
+import { useOfferedServices } from "@/_lib/services";
 
 export type FieldOption = string | { value: string; label: string };
 export type FieldDef = {
@@ -26,6 +27,15 @@ function defaultFor(field: FieldDef): FormValue {
 }
 
 function ItemsEditor({ items, onChange }: { items: InvoiceItem[]; onChange: (items: InvoiceItem[]) => void }) {
+  const offered = useOfferedServices();
+  // Picking a service adds a line with its fee from Settings → Services & Offerings; an untouched blank line is replaced.
+  const addService = (key: string) => {
+    const [id, kind] = key.split(":"), service = offered.find(s => s.id === id);
+    if (!service) return;
+    const line: InvoiceItem = { description: `${service.name} (${kind === "setup" ? "setup" : "monthly"})`, quantity: 1, unitPrice: kind === "setup" ? service.setup : service.monthly };
+    const blank = items.length === 1 && !items[0].description && !items[0].unitPrice;
+    onChange(blank ? [line] : [...items, line]);
+  };
   const update = (index: number, patch: Partial<InvoiceItem>) => onChange(items.map((item, i) => i === index ? { ...item, ...patch } : item));
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
   return <div className="items-editor">
@@ -36,7 +46,8 @@ function ItemsEditor({ items, onChange }: { items: InvoiceItem[]; onChange: (ite
       <input className="input" type="number" min={0} aria-label={`Item ${index + 1} unit price`} value={item.unitPrice} onChange={e => update(index, { unitPrice: Number(e.target.value) })}/>
       <button type="button" className="icon-button" aria-label={`Remove item ${index + 1}`} disabled={items.length === 1} onClick={() => onChange(items.filter((_, i) => i !== index))}><Trash2 size={15}/></button>
     </div>)}
-    <div className="items-foot"><button type="button" className="button" onClick={() => onChange([...items, { description: "", quantity: 1, unitPrice: 0 }])}><Plus size={15}/>Add line</button><span>Subtotal <b>R{subtotal.toLocaleString("en-ZA")}</b></span></div>
+    <div className="items-foot"><button type="button" className="button" onClick={() => onChange([...items, { description: "", quantity: 1, unitPrice: 0 }])}><Plus size={15}/>Add line</button>
+      {offered.some(s => s.setup || s.monthly) && <Select aria-label="Add a service" value="" onChange={e => { addService(e.target.value); e.target.value = ""; }}><option value="">Add from services…</option>{offered.flatMap(s => [s.setup ? <option key={`${s.id}:setup`} value={`${s.id}:setup`}>{s.name} · setup R{s.setup.toLocaleString("en-ZA")}</option> : null, s.monthly ? <option key={`${s.id}:monthly`} value={`${s.id}:monthly`}>{s.name} · R{s.monthly.toLocaleString("en-ZA")}/mo</option> : null])}</Select>}<span>Subtotal <b>R{subtotal.toLocaleString("en-ZA")}</b></span></div>
   </div>;
 }
 
@@ -45,6 +56,13 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
   title: string; subtitle?: string; fields: FieldDef[]; initial?: Partial<FormValues>; submitLabel?: string;
   onSubmit: (values: FormValues) => void; onClose: () => void; onDelete?: () => void; deleteLabel?: string;
 }) {
+  // "Service" is picked from the services offered in Settings; a record keeps an older label it already has.
+  const offered = useOfferedServices();
+  fields = fields.map(f => {
+    if (f.name !== "service" || (f.type && f.type !== "text") || offered.length === 0) return f;
+    const names = offered.map(s => s.name), current = String(initial?.service ?? "");
+    return { ...f, type: "select" as const, placeholder: undefined, options: current && !names.includes(current) ? [...names, current] : names };
+  });
   const [values, setValues] = useState<FormValues>(() => ({ ...Object.fromEntries(fields.map(f => [f.name, defaultFor(f)])), ...initial }) as FormValues);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (name: string, value: FormValue) => { setValues(current => ({ ...current, [name]: value })); setErrors(current => { const { [name]: _removed, ...rest } = current; void _removed; return rest; }); };
