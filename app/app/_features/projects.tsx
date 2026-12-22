@@ -12,6 +12,8 @@ import { RecordForm, type FieldDef, type FormValues } from "@/_components/record
 import { RowMenu } from "@/_components/row-menu";
 import { useDialogs } from "@/_components/dialogs";
 import { useDemoData } from "@/_providers/demo-data-provider";
+import { NotesPanel } from "@/_features/related-tabs";
+
 import type { Project, ProjectStage } from "@/_types";
 
 const stages: ProjectStage[]=["Backlog","To Do","In Progress","In Review","Completed"];
@@ -99,7 +101,7 @@ export function ProjectsView(){
 }
 
 function ProjectInspector({project,menu}:{project:Project;menu:React.ReactNode}){
-  const{clients}=useDemoData();const client=clients.find(c=>c.id===project.clientId);const[tab,setTab]=useState("Overview");
+  const{clients,tasks,emails}=useDemoData();const client=clients.find(c=>c.id===project.clientId);const projectTasks=tasks.filter(t=>t.projectId===project.id),projectEmails=emails.filter(e=>e.projectId===project.id);const[tab,setTab]=useState("Overview");
   return <Panel>
     <div className="detail-title"><span className="logo-tile"><AppWindow size={20}/></span><div><h2><Link href={`/projects/${project.id}`}>{project.name}</Link></h2><small style={{color:"var(--muted)"}}>{client?.name}</small></div><span style={{marginLeft:"auto"}}>{menu}</span></div>
     <div className="tabs" style={{margin:"14px -18px 14px"}}>{["Overview","Tasks","Files","Communication","Notes"].map(x=><button key={x} className={`tab ${tab===x?"active":""}`} onClick={()=>setTab(x)}>{x}</button>)}</div>
@@ -109,7 +111,10 @@ function ProjectInspector({project,menu}:{project:Project;menu:React.ReactNode})
         <div className="info-box"><label>Service</label><b>{project.service}</b></div><div className="info-box"><label>Project Manager</label><b>{project.manager}</b></div></div>
       <p style={{color:"var(--muted)",lineHeight:1.7,margin:"14px 0"}}>{project.description}</p>
       <div className="info-box team-box" style={{marginBottom:14}}><label>Project Team</label><div style={{display:"flex",gap:8}}>{[...Array.from(new Set([...teamFor(project),"TM"])),"+2"].map(x=><span className="avatar" key={x}>{x}</span>)}</div></div>
-    </>:<div className="empty" style={{minHeight:200}}><p>{tab} are not available yet.</p></div>}
+    </>:tab==="Tasks"?(projectTasks.length?<div>{projectTasks.map(t=><Link className="related-row" href="/tasks" key={t.id}><CheckSquare size={17}/><span><b>{t.title}</b><small>{t.assignee} · due {t.due}</small></span><StatusBadge value={t.status}/></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No tasks for this project yet.</p></div>)
+    :tab==="Communication"?(projectEmails.length?<div>{projectEmails.map(e=><Link className="related-row" href="/emails" key={e.id}><Mail size={17}/><span><b>{e.subject}</b><small>{e.folder} · {e.time}</small></span></Link>)}</div>:<div className="empty" style={{minHeight:200}}><p>No emails linked to this project yet.</p></div>)
+    :tab==="Notes"?<NotesPanel scope="project" id={project.id}/>
+    :<div className="empty" style={{minHeight:200}}><p>{tab} are not available yet.</p></div>}
     <Link href="/emails" className="button outline" style={{width:"100%"}}><Mail size={16}/>Send Project Update</Link>
   </Panel>;
 }

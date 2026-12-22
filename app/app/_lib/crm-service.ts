@@ -5,6 +5,7 @@ import {
   projectFromRow, projectToRow, signatureFromRow, taskFromRow, taskToRow, templateFromRow, templateToRow,
 } from "./crm-map";
 import { draftsFor, emit } from "./crm-notify";
+import { logActivity } from "./crm-related";
 import { actingMember, loadAudit, loadSettings } from "./crm-settings";
 import type { AuditEntry } from "./crm-settings";
 
@@ -112,7 +113,9 @@ export async function upsertEntity(entity: Entity, input: unknown): Promise<unkn
   const id = (input as { id: string }).id;
   const before = await snapshot(entity, id);
   const saved = await writeEntity(entity, input);
-  await notifyChange(entity, before, rowOf(entity, input as never));
+  const changes = rowOf(entity, input as never);
+  await notifyChange(entity, before, changes);
+  await trackActivity(entity, id, before, changes);
   return saved;
 }
 
@@ -121,11 +124,11 @@ const tableOf = (entity: Entity) => (entity === "emails" ? "email_messages" : en
 const keyOf = (entity: Entity, id: string): Record<string, string> => (entity === "invoices" ? { invoice_number: eq(id) } : { id: eq(id) });
 /** The stored record before a change, so notifications can tell what changed. Not needed for entities that never notify. */
 async function snapshot(entity: Entity, id: string): Promise<Row | undefined> {
-  if (!NOTIFIABLE.includes(entity)) return undefined;
+  if (!NOTIFIABLE.includes(entity) && entity !== "tasks") return undefined;
   return (await db.select(tableOf(entity), { ...keyOf(entity, id), limit: "1" }))[0];
 }
 const rowOf = (entity: Entity, input: Partial<Client & Project & Opportunity & Invoice & EmailMessage>): Row =>
-  entity === "clients" ? clientToRow(input) : entity === "projects" ? projectToRow(input) : entity === "opportunities" ? opportunityToRow(input) : entity === "invoices" ? invoiceToRow(input) : entity === "emails" ? emailToRow(input) : {};
+  entity === "clients" ? clientToRow(input) : entity === "projects" ? projectToRow(input) : entity === "opportunities" ? opportunityToRow(input) : entity === "invoices" ? invoiceToRow(input) : entity === "emails" ? emailToRow(input) : entity === "tasks" ? taskToRow(input as never) : {};
 /** Notifications never get in the way of saving: any failure here is logged and ignored. */
 async function notifyChange(entity: Entity, before: Row | undefined, changes: Row) {
   if (!NOTIFIABLE.includes(entity)) return;
@@ -135,6 +138,15 @@ async function notifyChange(entity: Entity, before: Row | undefined, changes: Ro
     const clientName = clientId && isUuid(clientId) ? String((await db.select("clients", { id: eq(clientId), select: "name", limit: "1" }))[0]?.name ?? "") : "";
     await emit(draftsFor(entity, before, after, clientName), typeof after.id === "string" ? after.id : undefined);
   } catch (error) { console.error("[crm] notification skipped", error); }
+}
+
+/** Feeds the Activity tabs: a line when a client, project or task is created or changes stage. Best effort, like notifications. */
+async function trackActivity(entity: Entity, id: string, before: Row | undefined, changes: Row) {
+  const type = entity === "clients" ? "client" : entity === "projects" ? "project" : entity === "tasks" ? "task" : null;
+  if (!type) return;
+  const after = { ...before, ...changes }, field = entity === "clients" ? "status" : entity === "projects" ? "stage" : "status";
+  if (!before) { await logActivity(type, id, "created", `${type[0].toUpperCase()}${type.slice(1)} created`); return; }
+  if (changes[field] !== undefined && before[field] !== after[field]) await logActivity(type, id, "status_changed", `${entity === "projects" ? "Moved" : "Status changed"} from ${String(before[field])} to ${String(after[field])}`);
 }
 
 export async function listNotifications(): Promise<AppNotification[]> {
@@ -162,6 +174,7 @@ export async function patchEntity(entity: Entity, id: string, patch: Record<stri
   if (Object.keys(row).length) one(await db.update(tableOf(entity), key, row), "Record");
   if (entity === "emails" && Array.isArray(patch.attachments)) await syncAttachments(id, patch.attachments.map(String));
   await notifyChange(entity, before, row);
+  await trackActivity(entity, id, before, row);
 }
 
 /** Delete one record. Clients, projects and templates are archived instead of destroyed, as the schema asks. */

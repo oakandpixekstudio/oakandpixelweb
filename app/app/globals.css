@@ -517,3 +517,16 @@ svg.lucide * { vector-effect: non-scaling-stroke; }
 .star-btn:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 
 .install-app { cursor: pointer; font: inherit; }
+
+/* Notes, comments, subtasks, payments and activity lists (related-tabs.tsx) */
+.rt-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
+.rt-row+.rt-row{border-top:1px solid var(--line)}
+.rt-row i{flex:none;width:8px;height:8px;background:var(--green);margin-top:6px}
+.rt-row i.muted{background:var(--muted)}
+.rt-main{display:flex;flex-direction:column;min-width:0;flex:1}
+.rt-main b{font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere}
+.rt-main small{color:var(--muted)}
+.rt-time{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap;padding-top:2px}
+.rt-compose{display:grid;gap:8px;margin-bottom:12px}
+.rt-compose .button{justify-self:end}
+.rt-void{opacity:.55;text-decoration:line-through}

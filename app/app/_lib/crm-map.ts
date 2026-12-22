@@ -62,7 +62,7 @@ export function clientFromRow(r: Row, contacts: Row[] = []): Client {
 }
 export const projectFromRow = (r: Row): Project => ({
   id: str(r.id), name: str(r.name), clientId: str(r.client_id), service: str(r.service), stage: str(r.stage, "Backlog") as Project["stage"], progress: num(r.progress),
-  due: displayDate(r.due_date), start: displayDate(r.start_date) || undefined, manager: str(r.manager), description: str(r.description),
+  due: displayDate(r.due_date), start: displayDate(r.start_date) || undefined, manager: str(r.manager), description: str(r.description), ...(r.code ? { code: str(r.code) } : {}),
 });
 export const opportunityFromRow = (r: Row): Opportunity => ({
   id: str(r.id), clientId: str(r.client_id), name: str(r.name), service: str(r.service), stage: str(r.stage, "Lead") as Opportunity["stage"], value: num(r.value), owner: str(r.owner_initials),
