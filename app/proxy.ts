@@ -13,7 +13,8 @@ import { SESSION_COOKIE, verifySession } from "./app/_lib/gate";
  * Visitors without a valid session are sent to the styled /sign-in page.
  */
 const PUBLIC_PATHS = ["/sign-in", "/api/login", "/api/logout", "/manifest.webmanifest", "/sw.js"];
-const PUBLIC_PREFIXES = ["/images/"];
+// /api/cron/ is open to the gate but checks its own secret (see app/api/cron/daily/route.ts).
+const PUBLIC_PREFIXES = ["/images/", "/api/cron/"];
 
 const harden = (response: NextResponse) => {
   response.headers.set("Cache-Control", "no-store");

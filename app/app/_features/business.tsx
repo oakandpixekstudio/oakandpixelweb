@@ -13,7 +13,7 @@ import { RecordForm, type FieldDef, type FormValues } from "@/_components/record
 import { RowMenu } from "@/_components/row-menu";
 import { ReportTab } from "@/_features/report-tabs";
 import { SettingsPanel } from "@/_features/settings-panels";
-import { logAudit } from "@/_lib/settings-store";
+import { logAudit, usePersisted } from "@/_lib/settings-store";
 import type { Invoice } from "@/_types";
 
 type InvoiceForm={mode:"new"}|{mode:"edit";invoice:Invoice}|null;
@@ -107,10 +107,12 @@ export function ReportsView(){
 const settingsSections:[string,LucideIcon][]=[["Organisation Profile",Building2],["People & Access",Users],["Roles & Permissions",ShieldCheck],["Services & Offerings",Layers],["Pipeline & Stages",Tag],["Project Settings",ClipboardList],["Invoicing & Payments",Receipt],["Email & Integrations",Mail],["Automation",SlidersHorizontal],["Notifications",Bell],["Data & Import",Database],["Integrations",Blocks],["Audit Log",ScrollText]];
 const industries=["Consulting & Technology","Website Design & Technology","Marketing & Communications","Professional Services"];
 const timezones=["(GMT+02:00) Africa/Johannesburg","(GMT+00:00) UTC","(GMT+01:00) Europe/London"];
+const ORG_DEFAULTS={name:"Oak & Pixel Studio",registration:"Demo value",vat:"Demo value",industry:"Website Design & Technology",timezone:"(GMT+02:00) Africa/Johannesburg",email:"info@oakandpixel.co.za",phone:"+27 (75) 089 0614",address:"Randburg, Gauteng, South Africa"};
 
 export function SettingsView(){
   const{reset}=useDemoData();
   const{confirm,toast}=useDialogs();
+  const[org,setOrg]=usePersisted("organisation",ORG_DEFAULTS);
   const[section,setSection]=useState(settingsSections[0][0]);const[formKey,setFormKey]=useState(0);
   const[navCollapsed,setNavCollapsed]=useState(false);
   // Read the saved choice after hydration so the server and first client render match.
@@ -122,14 +124,14 @@ export function SettingsView(){
     <div className={`settings-grid ${navCollapsed?"nav-collapsed":""}`}>
       <aside className={`panel settings-nav ${navCollapsed?"collapsed":""}`}><button type="button" className="nav-toggle" onClick={toggleNav} aria-expanded={!navCollapsed} aria-label={navCollapsed?"Expand settings menu":"Collapse settings menu"} title={navCollapsed?"Expand settings menu":undefined}>{navCollapsed?<PanelLeftOpen size={18}/>:<><PanelLeftClose size={18}/><span>Collapse menu</span></>}</button>{settingsSections.map(([name,Icon])=><button key={name} className={section===name?"active":""} aria-label={name} aria-current={section===name?"page":undefined} title={navCollapsed?name:undefined} onClick={()=>setSection(name)}><Icon size={18}/>{!navCollapsed&&<span>{name}</span>}</button>)}</aside>
       {section==="Organisation Profile"?<>
-        <form key={formKey} className="panel settings-form" onSubmit={e=>{e.preventDefault();logAudit("Settings","Updated organisation profile");toast("Settings saved to this browser")}}>
+        <form key={formKey} className="panel settings-form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const get=(k:keyof typeof ORG_DEFAULTS)=>String(f.get(k)??"").trim();setOrg({name:get("name")||org.name,registration:get("registration"),vat:get("vat"),industry:get("industry")||org.industry,timezone:get("timezone")||org.timezone,email:get("email"),phone:get("phone"),address:get("address")});logAudit("Settings","Updated organisation profile");toast("Settings saved to this browser")}}>
           <div className="panel-header" style={{minHeight:74}}><div className="detail-title"><Building2 size={26}/><div><h2 className="section-title">Organisation Profile</h2><small style={{color:"var(--muted)"}}>Update your organisation details, branding and default settings.</small></div></div></div>
           <div className="panel-body form-grid">
-            <FormField label="Organisation Name *" value="Oak & Pixel Studio" wide/>
-            <FormField label="Registration Number" value="Demo value"/><FormField label="VAT Number" value="Demo value"/>
-            <SelectField label="Industry" options={industries} value="Website Design & Technology"/><SelectField label="Timezone" options={timezones} value="(GMT+02:00) Africa/Johannesburg"/>
-            <FormField label="Primary Contact Email" value="info@oakandpixel.co.za"/><FormField label="Primary Contact Number" value="+27 (75) 089 0614"/>
-            <FormField label="Physical Address" value="Randburg, Gauteng, South Africa" wide icon={<MapPin size={17}/>}/>
+            <FormField name="name" label="Organisation Name *" value={org.name} wide/>
+            <FormField name="registration" label="Registration Number" value={org.registration}/><FormField name="vat" label="VAT Number" value={org.vat}/>
+            <SelectField name="industry" label="Industry" options={industries} value={org.industry}/><SelectField name="timezone" label="Timezone" options={timezones} value={org.timezone}/>
+            <FormField name="email" label="Primary Contact Email" value={org.email}/><FormField name="phone" label="Primary Contact Number" value={org.phone}/>
+            <FormField name="address" label="Physical Address" value={org.address} wide icon={<MapPin size={17}/>}/>
             <div className="form-actions"><button type="button" className="button" onClick={()=>setFormKey(k=>k+1)}>Discard Changes</button><button className="button primary"><Check size={16}/>Save Changes</button></div>
           </div>
         </form>
@@ -144,5 +146,5 @@ export function SettingsView(){
   </>;
 }
 
-function FormField({label,value,wide=false,icon}:{label:string;value:string;wide?:boolean;icon?:React.ReactNode}){return <label className={`field ${wide?"wide":""}`}><span>{label}</span><span className="control"><input className="input" defaultValue={value}/>{icon&&<i className="adorn">{icon}</i>}</span><style jsx>{`.field>span:first-child{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}.wide{grid-column:1/-1}.control{display:block;position:relative}.adorn{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);display:flex}`}</style></label>}
-function SelectField({label,options,value}:{label:string;options:string[];value:string}){return <label className="field"><span>{label}</span><Select className="select" defaultValue={value} style={{width:"100%"}}>{options.map(o=><option key={o}>{o}</option>)}</Select><style jsx>{`span{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}`}</style></label>}
+function FormField({name,label,value,wide=false,icon}:{name:string;label:string;value:string;wide?:boolean;icon?:React.ReactNode}){return <label className={`field ${wide?"wide":""}`}><span>{label}</span><span className="control"><input className="input" name={name} defaultValue={value}/>{icon&&<i className="adorn">{icon}</i>}</span><style jsx>{`.field>span:first-child{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}.wide{grid-column:1/-1}.control{display:block;position:relative}.adorn{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);display:flex}`}</style></label>}
+function SelectField({name,label,options,value}:{name:string;label:string;options:string[];value:string}){return <label className="field"><span>{label}</span><Select className="select" name={name} defaultValue={value} style={{width:"100%"}}>{(options.includes(value)?options:[value,...options]).map(o=><option key={o}>{o}</option>)}</Select><style jsx>{`span{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}`}</style></label>}
