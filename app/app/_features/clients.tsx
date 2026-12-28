@@ -14,6 +14,7 @@ import { useDemoData } from "@/_providers/demo-data-provider";
 import { ActivityPanel, FilesPanel, NotesPanel } from "@/_features/related-tabs";
 
 import { useDialogs } from "@/_components/dialogs";
+import { InvoiceFormModal, useInvoiceActions } from "@/_features/business";
 import type { Client, ClientContact, ClientStatus } from "@/_types";
 
 const clientFields: FieldDef[] = [
@@ -149,6 +150,8 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
   const router = useRouter();
   const { clients, projects, tasks, opportunities, emails, invoices, upsertClient } = useDemoData();
   const { save, remove } = useClientActions();
+  const invoiceActions = useInvoiceActions();
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const { confirm, toast } = useDialogs();
   const client = clients.find(c => c.id === clientId);
   const [tab, setTab] = useState("Overview");
@@ -183,6 +186,7 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
     <div className="toolbar"><Link href="/clients" className="button"><ArrowLeft size={16}/>Clients</Link><span style={{ flex: 1 }}/>
       <button className="button" onClick={() => setForm({ mode: "edit", client })}><Pencil size={16}/>Edit client</button>
       <button className="button danger-ghost" onClick={async () => { if (await remove(client)) router.push("/clients"); }}><Trash2 size={16}/>Delete</button>
+      <button className="button" onClick={() => setInvoiceOpen(true)}><Plus size={16}/>Create invoice</button>
       <Link href="/emails" className="button primary"><Mail size={16}/>Send Email</Link></div>
     <div className="tabs page-tabs">{tabs.map(x => <button key={x} className={`tab ${tab === x ? "active" : ""}`} onClick={() => setTab(x)}>{x}</button>)}</div>
     {tab === "Overview" ? <div className="detail-grid">
@@ -212,6 +216,7 @@ export function ClientDetailView({ clientId }: { clientId: string }) {
     : tab === "Notes" ? <NotesPanel scope="client" id={client.id}/>
     : tab === "Activity" ? <ActivityPanel scope="client" id={client.id}/>
     : <Panel title={tab}><div className="empty">{tab} are not available yet.</div></Panel>}
+    {invoiceOpen && <InvoiceFormModal form={{ mode: "new", clientId: client.id }} actions={invoiceActions} onClose={() => setInvoiceOpen(false)} onSaved={() => setTab("Invoices")}/>}
     {form?.mode === "edit" && <RecordForm title={`Edit ${client.name}`} subtitle="Update this client’s details." fields={clientFields} onClose={() => setForm(null)} initial={toInitial(client)} submitLabel="Save changes" onSubmit={values => { save(values, client); setForm(null); }}/>}
     {contactForm && <RecordForm title={contactForm.contact ? `Edit ${contactForm.contact.name}` : "Add contact"} subtitle={client.name} fields={contactFields} onClose={() => setContactForm(null)}
       initial={contactForm.contact ? { name: contactForm.contact.name, role: contactForm.contact.role, email: contactForm.contact.email, phone: contactForm.contact.phone, primary: contactForm.contact.primary } : { primary: contacts.length === 0 }}

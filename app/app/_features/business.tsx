@@ -18,24 +18,39 @@ import { ReportTab } from "@/_features/report-tabs";
 import { SettingsPanel } from "@/_features/settings-panels";
 import { logAudit, usePersisted } from "@/_lib/settings-store";
 import { compactRand, reportStats } from "@/_lib/report-stats";
+import { billingNote, draftInvoice, projectsForClient, untouched } from "@/_lib/invoice-draft";
+import { serviceNamed, useServices } from "@/_lib/services";
 import type { Invoice } from "@/_types";
 
-type InvoiceForm={mode:"new"}|{mode:"edit";invoice:Invoice}|null;
-function useInvoiceActions(){
+export type InvoiceForm={mode:"new";clientId?:string}|{mode:"edit";invoice:Invoice}|null;
+export function useInvoiceActions(){
   const{clients,projects,invoices,upsertInvoice,deleteInvoice}=useDemoData();
+  const services=useServices();
+  const[invoicing]=usePersisted<{vat?:number;terms?:string}>("invoicing",{vat:15,terms:"14"});
   const{confirm,toast}=useDialogs();
   const fields:FieldDef[]=[
     {name:"clientId",label:"Client",type:"select",required:true,options:clients.map(c=>({value:c.id,label:c.name}))},
-    {name:"projectId",label:"Project",type:"select",options:[{value:"",label:"No project"},...projects.map(p=>({value:p.id,label:p.name}))]},
+    {name:"projectId",label:"Project",type:"select",options:[{value:"",label:"No project"},...projects.map(p=>({value:p.id,label:p.name}))],optionsFor:v=>[{value:"",label:"No project"},...projectsForClient(String(v.clientId),projects).map(p=>({value:p.id,label:p.name}))]},
     {name:"status",label:"Status",type:"select",options:["Draft","Sent","Paid","Overdue"]},
     {name:"taxRate",label:"VAT (%)",type:"number",min:0,max:100},
     {name:"issueDate",label:"Issue date",type:"date",required:true},
     {name:"dueDate",label:"Due date",type:"date",required:true},
     {name:"paid",label:"Amount paid (R)",type:"number",min:0},
-    {name:"items",label:"Line items",type:"items"},
+    {name:"items",label:"Line items",type:"items",hintFor:v=>{const c=clients.find(x=>x.id===v.clientId);return billingNote(String(v.clientId),c?serviceNamed(services,c.service):undefined,invoices)}},
   ];
   const nextId=()=>{const max=invoices.reduce((m,i)=>Math.max(m,Number(i.id.replace(/\D/g,""))||0),0);return `INV-${String(max+1).padStart(5,"0")}`};
-  const initialOf=(i?:Invoice):Partial<FormValues>=>i?{clientId:i.clientId,projectId:i.projectId??"",status:i.status,taxRate:i.taxRate,issueDate:i.issueDate,dueDate:i.dueDate,paid:i.paid,items:i.items}:{clientId:clients[0]?.id??"",projectId:"",status:"Draft",taxRate:15,paid:0};
+  const vat=Number.isFinite(Number(invoicing.vat))?Number(invoicing.vat):15;
+  const termsDays=invoicing.terms!==undefined&&Number.isFinite(Number(invoicing.terms))?Number(invoicing.terms):14;
+  // A new invoice starts from the client's record: their package's fees, their projects, and the VAT and payment terms from Settings.
+  const draftFor=(clientId:string)=>draftInvoice(clientId,{clients,services,invoices,vat,termsDays});
+  const initialOf=(i?:Invoice,clientId?:string):Partial<FormValues>=>i?{clientId:i.clientId,projectId:i.projectId??"",status:i.status,taxRate:i.taxRate,issueDate:i.issueDate,dueDate:i.dueDate,paid:i.paid,items:i.items}:draftFor(clientId??clients[0]?.id??"");
+  // Changing the client clears the project, and (on a new invoice) swaps in the new client's lines unless the lines were edited.
+  const onFieldChange=(editing:boolean)=>(name:string,value:unknown,before:FormValues,after:FormValues):FormValues|void=>{
+    if(name!=="clientId")return;
+    const patch:FormValues={projectId:""};
+    if(!editing&&untouched(before.items as Invoice["items"],draftFor(String(before.clientId)).items))patch.items=draftFor(String(after.clientId)).items;
+    return patch;
+  };
   const save=(values:FormValues,existing?:Invoice)=>{
     const items=(values.items as Invoice["items"]).filter(x=>x.description.trim());
     const invoice:Invoice={id:existing?.id??nextId(),clientId:String(values.clientId),projectId:String(values.projectId)||undefined,status:values.status as Invoice["status"],issueDate:String(values.issueDate),dueDate:String(values.dueDate),taxRate:Number(values.taxRate),paid:Number(values.paid),items};
@@ -46,11 +61,11 @@ function useInvoiceActions(){
     if(ok){deleteInvoice(invoice.id);toast(`${invoice.id} deleted`)}
     return ok;
   };
-  return{fields,initialOf,save,remove};
+  return{fields,initialOf,save,remove,onFieldChange};
 }
-function InvoiceFormModal({form,actions,onClose,onSaved}:{form:Exclude<InvoiceForm,null>;actions:ReturnType<typeof useInvoiceActions>;onClose:()=>void;onSaved?:(id:string)=>void}){
+export function InvoiceFormModal({form,actions,onClose,onSaved}:{form:Exclude<InvoiceForm,null>;actions:ReturnType<typeof useInvoiceActions>;onClose:()=>void;onSaved?:(id:string)=>void}){
   const editing=form.mode==="edit"?form.invoice:undefined;
-  return <RecordForm title={editing?`Edit ${editing.id}`:"Create invoice"} subtitle={editing?undefined:"Bill a client for delivered work."} fields={actions.fields} onClose={onClose} initial={actions.initialOf(editing)} submitLabel={editing?"Save changes":"Create invoice"}
+  return <RecordForm title={editing?`Edit ${editing.id}`:"Create invoice"} subtitle={editing?undefined:"Bill a client for delivered work."} fields={actions.fields} onClose={onClose} initial={actions.initialOf(editing,form.mode==="new"?form.clientId:undefined)} onFieldChange={actions.onFieldChange(!!editing)} submitLabel={editing?"Save changes":"Create invoice"}
     onSubmit={values=>{const id=actions.save(values,editing);onClose();onSaved?.(id)}} onDelete={editing?async()=>{if(await actions.remove(editing))onClose()}:undefined} deleteLabel="Delete invoice"/>;
 }
 function total(invoice:Invoice){const subtotal=invoice.items.reduce((s,i)=>s+i.quantity*i.unitPrice,0);return subtotal*(1+invoice.taxRate/100)}
