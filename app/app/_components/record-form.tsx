@@ -12,6 +12,8 @@ export type FieldOption = string | { value: string; label: string; short?: strin
 export type FieldDef = {
   name: string; label: string; type?: "text" | "email" | "tel" | "number" | "textarea" | "select" | "date" | "checkbox" | "items" | "person";
   options?: FieldOption[]; required?: boolean; wide?: boolean; placeholder?: string; min?: number; max?: number; hint?: string;
+  /** Options that depend on the other fields (a select), and a hint that does. They win over `options` and `hint`. */
+  optionsFor?: (values: FormValues) => FieldOption[]; hintFor?: (values: FormValues) => string | undefined;
   /** Internal: a select whose current value must be one of its options. */ strict?: boolean;
   /** For type "person": store (and show once picked) the person's initials, or their full name. */ person?: "initials" | "name";
 };
@@ -68,9 +70,11 @@ function ServiceInfo({ name, showPackage }: { name: string; showPackage?: boolea
 }
 
 /** Generic create / edit dialog driven by a field list. */
-export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Save", onSubmit, onClose, onDelete, deleteLabel = "Delete", showPackage }: {
+export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Save", onSubmit, onClose, onDelete, deleteLabel = "Delete", showPackage, onFieldChange }: {
   title: string; subtitle?: string; fields: FieldDef[]; initial?: Partial<FormValues>; submitLabel?: string;
   onSubmit: (values: FormValues) => void; onClose: () => void; onDelete?: () => void; deleteLabel?: string; showPackage?: boolean;
+  /** Called after a field changes, with the values before and after. Return other fields to change in the same step. Keep it pure. */
+  onFieldChange?: (name: string, value: FormValue, before: FormValues, after: FormValues) => FormValues | void;
 }) {
   // "Service" is picked from the services offered in Settings; a record keeps an older label it already has.
   const offered = useOfferedServices();
@@ -92,7 +96,7 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
     return start;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const set = (name: string, value: FormValue) => { setValues(current => ({ ...current, [name]: value })); setErrors(current => { const { [name]: _removed, ...rest } = current; void _removed; return rest; }); };
+  const set = (name: string, value: FormValue) => { setValues(current => { const next = { ...current, [name]: value }; const patch = onFieldChange?.(name, value, current, next); return patch ? { ...next, ...patch } : next; }); setErrors(current => { const { [name]: _removed, ...rest } = current; void _removed; return rest; }); };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !document.querySelector(".popover, .dialog")) onClose(); };
@@ -131,13 +135,13 @@ export function RecordForm({ title, subtitle, fields, initial, submitLabel = "Sa
           return <div key={field.name} className={`field ${wide ? "wide" : ""}`}>
             {field.type !== "checkbox" && <label htmlFor={id}>{field.label}{field.required && <span aria-hidden="true"> *</span>}</label>}
             {field.type === "textarea" ? <textarea id={id} className="textarea" rows={4} value={String(value)} placeholder={field.placeholder} onChange={e => set(field.name, e.target.value)}/>
-              : field.type === "select" ? <Select aria-label={field.label} value={String(value)} onChange={e => set(field.name, e.target.value)}>{(field.options ?? []).map(o => { const opt = optionOf(o); return <option key={opt.value} value={opt.value} data-short={opt.short}>{opt.label}</option>; })}</Select>
+              : field.type === "select" ? <Select aria-label={field.label} value={String(value)} onChange={e => set(field.name, e.target.value)}>{(field.optionsFor ? field.optionsFor(values) : field.options ?? []).map(o => { const opt = optionOf(o); return <option key={opt.value} value={opt.value} data-short={opt.short}>{opt.label}</option>; })}</Select>
               : field.type === "date" ? <DatePicker aria-label={field.label} value={String(value)} onChange={v => set(field.name, v)} placeholder={field.placeholder ?? "Select a date"}/>
               : field.type === "checkbox" ? <label className="check-row"><input type="checkbox" className="check" checked={Boolean(value)} onChange={e => set(field.name, e.target.checked)}/>{field.label}</label>
               : field.type === "items" ? <ItemsEditor items={value as InvoiceItem[]} onChange={items => set(field.name, items)}/>
               : <input id={id} className="input" type={field.type === "number" ? "number" : field.type ?? "text"} min={field.min} max={field.max} value={String(value)} placeholder={field.placeholder} onChange={e => set(field.name, field.type === "number" ? Number(e.target.value) : e.target.value)}/>}
             {field.name === "service" && field.type === "select" && <ServiceInfo name={String(value)} showPackage={showPackage}/>}
-            {field.hint && !errors[field.name] && <small className="field-hint">{field.hint}</small>}
+            {(field.hintFor ? field.hintFor(values) : field.hint) && !errors[field.name] && <small className="field-hint">{field.hintFor ? field.hintFor(values) : field.hint}</small>}
             {errors[field.name] && <small className="field-error" role="alert">{errors[field.name]}</small>}
           </div>;
         })}
