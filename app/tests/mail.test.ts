@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayload, mailSchema, stripCrmImages, textVersion, threadHeaders } from "@/_lib/crm-mail";
+import { buildPayload, inlineDataImages, mailSchema, stripCrmImages, textVersion, threadHeaders } from "@/_lib/crm-mail";
 import { rewriteInlineImages } from "@/_lib/crm-inbound";
 import { sanitizeHtml } from "@/_lib/sanitize-html";
 
@@ -35,6 +35,33 @@ describe("buildPayload", () => {
   it("sends attachments as filename and content", () => {
     const p = buildPayload(mailSchema.parse({ ...base, attachments: [{ name: "a.txt", type: "text/plain", base64: "aGVsbG8=" }] }), sender);
     expect(p.attachments).toEqual([{ filename: "a.txt", content: "aGVsbG8=" }]);
+  });
+});
+
+describe("inlineDataImages", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  it("turns an embedded picture into an inline attachment the message points at", () => {
+    const { html, images } = inlineDataImages(`<p>Hi</p><div><img src="data:image/png;base64,${png}" alt="Email banner" style="max-width: 100%"></div>`);
+    expect(images).toEqual([{ filename: "image-1.png", content: png, content_id: "inline-1@oakandpixel", content_type: "image/png" }]);
+    expect(html).toBe('<p>Hi</p><div><img src="cid:inline-1@oakandpixel" alt="Email banner" style="max-width: 100%"></div>');
+  });
+  it("shares one attachment between identical pictures and leaves normal links alone", () => {
+    const tag = `<img src='data:image/jpeg;base64,${png}'>`;
+    const { html, images } = inlineDataImages(`${tag}${tag}<img src="https://example.com/a.png">`);
+    expect(images).toHaveLength(1);
+    expect(images[0].filename).toBe("image-1.jpeg");
+    expect(html).toBe(`<img src='cid:inline-1@oakandpixel'><img src='cid:inline-1@oakandpixel'><img src="https://example.com/a.png">`);
+  });
+  it("does nothing to a message without embedded pictures", () => expect(inlineDataImages("<p>Hello</p>")).toEqual({ html: "<p>Hello</p>", images: [] }));
+  it("keeps a big embedded banner out of the message body, so Gmail does not clip it", () => {
+    const big = "A".repeat(285_000);
+    const p = buildPayload(mailSchema.parse({ ...base, html: `<p>Hi</p><img src="data:image/png;base64,${big}">` }), sender);
+    expect(String(p.html).length).toBeLessThan(1_000);
+    expect(p.attachments).toEqual([{ filename: "image-1.png", content: big, content_id: "inline-1@oakandpixel", content_type: "image/png" }]);
+  });
+  it("sends it after the user's own attachments", () => {
+    const p = buildPayload(mailSchema.parse({ ...base, html: `<img src="data:image/png;base64,${png}">`, attachments: [{ name: "a.txt", type: "text/plain", base64: "aGVsbG8=" }] }), sender);
+    expect((p.attachments as { filename: string }[]).map(a => a.filename)).toEqual(["a.txt", "image-1.png"]);
   });
 });
 

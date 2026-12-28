@@ -35,6 +35,28 @@ export function stripCrmImages(html: string): string {
   return html.replace(/<img\b[^>]*\bsrc\s*=\s*["']?\/api\/crm\/[^>]*>/gi, "");
 }
 
+export type InlineImage = { filename: string; content: string; content_id: string; content_type: string };
+
+/**
+ * Pictures pasted or uploaded into a message (the signature banner is one) are saved inside it as data: URIs. Gmail and
+ * Outlook refuse to show those, and a big one pushes the message past Gmail's clipping size. So each one goes out as an
+ * inline attachment and the message points at it with cid:, which every mail app shows. The saved copy keeps the original.
+ */
+export function inlineDataImages(html: string): { html: string; images: InlineImage[] } {
+  const images: InlineImage[] = [], seen = new Map<string, string>();
+  const out = html.replace(/(<img\b[^>]*?\bsrc\s*=\s*)(["'])data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+?)\2/gi, (_m, head: string, quote: string, type: string, data: string) => {
+    const content = data.replace(/\s+/g, ""), key = `${type}:${content}`;
+    let cid = seen.get(key);
+    if (!cid) {
+      cid = `inline-${images.length + 1}@oakandpixel`; seen.set(key, cid);
+      const ext = type.split("/")[1].replace(/\+.*/, "") || "png";
+      images.push({ filename: `image-${images.length + 1}.${ext}`, content, content_id: cid, content_type: type });
+    }
+    return `${head}${quote}cid:${cid}${quote}`;
+  });
+  return { html: out, images };
+}
+
 /** Plain-text alternative for mail apps that do not show HTML. */
 export function textVersion(html: string): string {
   return html
@@ -55,13 +77,14 @@ export function threadHeaders(messageId: string, references: string): Record<str
 export type ResendMail = Record<string, unknown>;
 
 export function buildPayload(input: MailInput, sender: { name: string; address: string; replyTo: string; bccSelf: boolean }, headers?: Record<string, string>): ResendMail {
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2933">${stripCrmImages(input.html)}</div>`;
+  const inline = inlineDataImages(stripCrmImages(input.html));
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2933">${inline.html}</div>`;
   const bcc = Array.from(new Set([...input.bcc, ...(sender.bccSelf ? [sender.address] : [])]));
   return {
     from: `${sender.name} <${sender.address}>`, to: input.to,
     ...(input.cc.length ? { cc: input.cc } : {}), ...(bcc.length ? { bcc } : {}), ...(sender.replyTo ? { reply_to: sender.replyTo } : {}),
     subject: input.subject, html, text: textVersion(html), ...(headers ? { headers } : {}),
-    ...(input.attachments.length ? { attachments: input.attachments.map(a => ({ filename: a.name, content: a.base64 })) } : {}),
+    ...(input.attachments.length || inline.images.length ? { attachments: [...input.attachments.map(a => ({ filename: a.name, content: a.base64 })), ...inline.images] } : {}),
   };
 }
 
