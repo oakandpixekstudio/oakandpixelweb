@@ -18,9 +18,17 @@ describe("projectProgress", () => {
     const tasks = [task("p", "Completed", 40), task("p", "In Progress", 50), task("other", "Completed", 100)];
     expect(projectProgress({ id: "p", stage: "In Progress" }, tasks)).toBe(75);
   });
+  it("never shows a started project as 0%, but a Backlog project can be", () => {
+    expect(projectProgress({ id: "p", stage: "In Progress" }, [task("p", "To Do", 0)])).toBe(10);
+    expect(projectProgress({ id: "p", stage: "To Do" }, [task("p", "To Do", 0)])).toBe(10);
+    expect(projectProgress({ id: "p", stage: "Backlog" }, [task("p", "To Do", 0)])).toBe(0);
+  });
+  it("keeps the real average once it is above the floor", () => {
+    expect(projectProgress({ id: "p", stage: "In Progress" }, [task("p", "In Progress", 0), task("p", "To Do", 0)])).toBe(25);
+  });
   it("moves as tasks move", () => {
     const stage = { id: "p", stage: "In Progress" as const };
-    expect(projectProgress(stage, [task("p", "To Do", 0), task("p", "To Do", 0)])).toBe(0);
+    expect(projectProgress(stage, [task("p", "To Do", 0), task("p", "To Do", 0)])).toBe(10);
     expect(projectProgress(stage, [task("p", "Completed", 0), task("p", "To Do", 0)])).toBe(50);
     expect(projectProgress(stage, [task("p", "Completed", 0), task("p", "Completed", 0)])).toBe(100);
   });
