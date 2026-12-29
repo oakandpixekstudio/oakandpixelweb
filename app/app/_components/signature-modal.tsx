@@ -10,10 +10,18 @@ import { sanitizeHtml } from "@/_lib/sanitize-html";
 import type { AppSignature } from "@/_types";
 
 /** The HTML appended to new messages: the typed signature followed by the banner image. */
+export function buildBannerHtml(signature: AppSignature): string {
+  return signature.banner ? `<div><br></div><div><img src="${signature.banner}" alt="Email banner" style="max-width: 100%"></div>` : "";
+}
+
 export function buildSignatureHtml(signature: AppSignature): string {
   if (!signature.enabled) return "";
-  const banner = signature.banner ? `<div><img src="${signature.banner}" alt="Email banner" style="max-width: 100%"></div>` : "";
-  return `<div><br></div><div><br></div>${signature.html}${banner ? `<div><br></div>${banner}` : ""}`;
+  return `<div><br></div><div><br></div>${signature.html}${buildBannerHtml(signature)}`;
+}
+
+/** Whether this message still carries the signature banner (a quoted earlier message does not count). */
+export function hasBanner(html: string): boolean {
+  return /alt=["']Email banner["']/i.test(html.replace(/<blockquote[\s\S]*?<\/blockquote>/gi, ""));
 }
 
 async function fileToBanner(file: File): Promise<string> {

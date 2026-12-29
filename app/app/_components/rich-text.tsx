@@ -13,7 +13,7 @@ const SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
 const nearestSize = (px: number) => SIZES.reduce((best, size) => (Math.abs(size - px) < Math.abs(best - px) ? size : best), SIZES[0]);
 const FONTS = [["Sans serif", "Arial, Helvetica, sans-serif"], ["Serif", "Georgia, serif"], ["Monospace", "Courier New, monospace"]] as const;
 
-export type EditorHandle = { insertHtml: (html: string) => void; focus: () => void };
+export type EditorHandle = { insertHtml: (html: string) => void; focus: () => void; removeBanner: () => void; addBanner: (html: string) => void };
 
 function ToolButton({ label, onClick, active, children, disabled }: { label: string; onClick: () => void; active?: boolean; children: React.ReactNode; disabled?: boolean }) {
   return <button type="button" className={`rte-btn ${active ? "active" : ""}`} aria-label={label} title={label} aria-pressed={active} disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={onClick}>{children}</button>;
@@ -124,10 +124,30 @@ export function RichTextEditor({ initialHtml, onChange, onReady, placeholder = "
     sync(); remember();
   }, [restore, sync, remember]);
   const insertHtml = useCallback((html: string) => { restore(); document.execCommand("insertHTML", false, sanitizeHtml(html)); sync(); remember(); }, [restore, sync, remember]);
+  // Puts the banner back at the foot of the message, above any quoted earlier message, wherever the cursor is.
+  const addBanner = useCallback((html: string) => {
+    const root = surface.current;
+    if (!root) return;
+    const holder = document.createElement("div");
+    holder.innerHTML = sanitizeHtml(html);
+    const quote = Array.from(root.children).find(el => el.tagName === "BLOCKQUOTE");
+    Array.from(holder.childNodes).forEach(node => root.insertBefore(node, quote ?? null));
+    sync();
+  }, [sync]);
+  // Takes the signature banner out of this message (not out of a quoted earlier message), with the empty line above it.
+  const removeBanner = useCallback(() => {
+    const picture = Array.from(surface.current?.querySelectorAll('img[alt="Email banner"]') ?? []).find(img => !img.closest("blockquote"));
+    if (!picture) return;
+    const block = picture.parentElement && picture.parentElement !== surface.current && picture.parentElement.children.length === 1 ? picture.parentElement : picture;
+    const above = block.previousElementSibling;
+    if (above && above.tagName === "DIV" && above.innerHTML === "<br>") above.remove();
+    block.remove();
+    sync();
+  }, [sync]);
 
   useEffect(() => {
     if (surface.current) { surface.current.innerHTML = sanitizeHtml(initialHtml); onChange(surface.current.innerHTML); }
-    onReady?.({ insertHtml, focus: () => surface.current?.focus() });
+    onReady?.({ insertHtml, focus: () => surface.current?.focus(), removeBanner, addBanner });
     // Seed the editor once; the editor owns its content afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Clock, FileText, Paperclip, PenLine, Save, Send, Trash2, X } from "lucide-react";
+import { Clock, FileText, ImageIcon, Paperclip, PenLine, Save, Send, Trash2, X } from "lucide-react";
 import { DatePicker, Select } from "@/_components/controls";
 import { RichTextEditor, type EditorHandle } from "@/_components/rich-text";
 import { useDemoData } from "@/_providers/demo-data-provider";
 import { useDialogs } from "@/_components/dialogs";
-import { buildSignatureHtml } from "@/_components/signature-modal";
+import { buildBannerHtml, buildSignatureHtml, hasBanner } from "@/_components/signature-modal";
 import { htmlToText, textToHtml } from "@/_lib/sanitize-html";
 
 export type ComposeInit = { mode: "new" | "reply" | "replyAll" | "forward"; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; html?: string; draftId?: string; replyToId?: string };
@@ -136,6 +136,7 @@ export function ComposeModal({ init, onClose, onSubmit }: { init: ComposeInit; o
           <input ref={picker} type="file" multiple hidden onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }}/>
           <button type="button" className="icon-button" aria-label="Attach files" title="Attach files" onClick={() => picker.current?.click()}><Paperclip size={17}/></button>
           <button type="button" className="icon-button" aria-label="Insert signature" title="Insert signature" onClick={() => editor.current?.insertHtml(buildSignatureHtml({ ...signature, enabled: true }))}><PenLine size={17}/></button>
+          {signature.banner && <button type="button" className={`icon-button ${hasBanner(html) ? "active" : ""}`} aria-label="Signature banner" aria-pressed={hasBanner(html)} title={hasBanner(html) ? "Remove the banner from this message" : "Add the banner to this message"} onClick={() => { if (hasBanner(html)) editor.current?.removeBanner(); else editor.current?.addBanner(buildBannerHtml(signature)); }}><ImageIcon size={17}/></button>}
           <Select aria-label="Insert template" value="" style={{ minWidth: 170 }} onChange={e => { const template = templates.find(t => t.id === e.target.value); if (!template) return; editor.current?.insertHtml(textToHtml(template.body)); if (!subject.trim() && template.type === "Email") setSubject(template.name); }}>
             <option value="">Insert template</option>{templates.filter(t => t.type === "Email").map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
