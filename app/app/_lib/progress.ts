@@ -13,15 +13,18 @@ export const STAGE_PROGRESS: Record<Project["stage"], number> = { Backlog: 0, "T
 /**
  * A project's progress, worked out live so it moves as work moves:
  * - Completed is always 100%.
- * - With tasks, it is the average of their progress (which follows their status).
+ * - With tasks, it is the average of their progress (which follows their status), but a project that has left the
+ *   Backlog never shows less than STARTED_FLOOR, so one that is In Progress with all its tasks still To Do is not 0%.
  * - With no tasks, it follows the stage on the board.
  */
+export const STARTED_FLOOR = 10;
 export function projectProgress(project: Pick<Project, "id" | "stage">, tasks: Pick<Task, "projectId" | "status">[]): number {
   if (project.stage === "Completed") return 100;
   const own = tasks.filter(t => t.projectId === project.id);
   if (own.length === 0) return STAGE_PROGRESS[project.stage] ?? 0;
   const sum = own.reduce((s, t) => s + taskProgress(t.status), 0);
-  return Math.round(sum / own.length);
+  const average = Math.round(sum / own.length);
+  return project.stage === "Backlog" ? average : Math.max(average, STARTED_FLOOR);
 }
 
 /** The same projects with their progress filled in from their tasks. */
